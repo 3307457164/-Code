@@ -7,7 +7,6 @@
  */
 
 #include "key.h"
-#include "STC8G_H_GPIO.h"
 
 /* ¨T¨T¨T¨T¨T¨T¨T µ¥¼üÄÚ²¿×´Ì¬ ¨T¨T¨T¨T¨T¨T¨T */
 typedef struct {

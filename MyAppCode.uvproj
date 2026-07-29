@@ -431,6 +431,11 @@
               <FileType>1</FileType>
               <FilePath>.\DriLib\STC8G_H_UART.c</FilePath>
             </File>
+            <File>
+              <FileName>STC8G_H_Exti.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\DriLib\STC8G_H_Exti.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

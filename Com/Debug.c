@@ -1,33 +1,26 @@
 /**
- * @file    debug.c
+ * @file    Debug.c
  * @brief   调试串口 - 实现
- *          使用 UART1 (P3.0 RXD / P3.1 TXD)，波特率 115200-8N1。
- *          Timer2 做独立波特率发生器，不占用 Timer0/Timer1。
+ *          使用 UART1 (P3.0 RXD / P3.1 TXD)
+ *          Timer2 做独立波特率发生器，波特率 115200-8N1
+ *          仅 TX，不使用中断
  */
 
 #include "Debug.h"
-#include "STC8H.h"
-#include "Config.h"
 
 /**
  * @brief 初始化调试串口
  */
 void Debug_Init(void)
 {
-    /* 串口模式 1：8 位数据 + 可变波特率 */
-    SCON = 0x50;
+    COMx_InitDefine com;
 
-    /* Timer2 做 UART1 波特率发生器 */
-    AUXR |= 0x01;    /* S1ST2 = 1 */
+    com.UART_Mode     = UART_8bit_BRTx;
+    com.UART_BRT_Use  = BRT_Timer2;
+    com.UART_BaudRate = 115200ul;
+    com.UART_RxEnable = DISABLE;
 
-    /* 波特率 = MAIN_Fosc / 4 / (65536 - [T2H:T2L])
-       115200 = 24000000 / 4 / 52.08 ≈ 52 */
-    T2L = (65536UL - MAIN_Fosc / 4 / 115200UL) & 0xFF;
-    T2H = (65536UL - MAIN_Fosc / 4 / 115200UL) >> 8;
-
-    AUXR |= 0x10;    /* T2R = 1，启动 Timer2 */
-
-    TI = 1;          /* 允许首次发送 */
+    UART_Configuration(UART1, &com);
 }
 
 /**
@@ -37,10 +30,8 @@ void Debug_Init(void)
 void debug_println(const char *str)
 {
     while (*str) {
-        SBUF = *str++;
-        while (!TI);
-        TI = 0;
+        TX1_write2buff(*str++);
     }
-    SBUF = '\r'; while (!TI); TI = 0;
-    SBUF = '\n'; while (!TI); TI = 0;
+    TX1_write2buff('\r');
+    TX1_write2buff('\n');
 }

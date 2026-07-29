@@ -23,12 +23,15 @@
 //#define MAIN_Fosc		11059200L	//定义主时钟
 //#define MAIN_Fosc		 5529600L	//定义主时钟
 
+
 //========================================================================
 //                                头文件
 //========================================================================
 
 #include "type_def.h"
 #include "STC8H.H"
+#define EXTI_INT_REDEFINE
+
 #include <intrins.h>
 #include <stdlib.h>
 #include <stdio.h>

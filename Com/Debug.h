@@ -6,6 +6,10 @@
 #ifndef __DEBUG_H
 #define __DEBUG_H
 
+#include "Config.h"
+#include "STC8G_H_UART.h"
+#include "STC8G_H_NVIC.h"
+
 /**
  * @brief 初始化调试串口（UART1, P30/P31, 115200, 8N1）
  */

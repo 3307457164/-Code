@@ -8,6 +8,7 @@
 
 #include "Type_def.h"
 #include "Config.h"
+#include "STC8G_H_GPIO.h"
 
 /* ¨T¨T¨T¨T¨T¨T¨T Òý½Å¶¨Òå ¨T¨T¨T¨T¨T¨T¨T */
 #define KEY_PORT       GPIO_P2
