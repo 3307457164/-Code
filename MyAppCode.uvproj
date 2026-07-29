@@ -456,6 +456,11 @@
               <FileType>1</FileType>
               <FilePath>.\Int\Key.c</FilePath>
             </File>
+            <File>
+              <FileName>wl531.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\wl531.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
