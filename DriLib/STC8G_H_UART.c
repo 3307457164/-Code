@@ -373,10 +373,17 @@ void PrintString(u8 UARTx, u8 *puts)
 /********************* Printf º¯Êý ************************/
 #if(PRINTF_SELECT == 1)
 
+//char putchar(char c)
+//{
+//	TX1_write2buff(c);
+//	return c;
+//}
 char putchar(char c)
 {
-	TX1_write2buff(c);
-	return c;
+    SBUF = c;
+    while (!TI);
+    TI = 0;
+    return c;
 }
 
 #elif(PRINTF_SELECT == 2)

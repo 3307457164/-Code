@@ -3,10 +3,12 @@
 
 void main()
 {
+	int cnt = 0;
     EAXSFR();
 	Debug_Init();
+	
     while(1)
     {
-        debug_println("test_start");
+        printf("cnt = %d\r\n", cnt++);
     }
 }
