@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "STC8G_H_UART.h"
 #include "STC8G_H_NVIC.h"
+#include "STC8G_H_Delay.h"
 
 /**
  * @brief 初始化调试串口（UART1, P30/P31, 115200, 8N1）

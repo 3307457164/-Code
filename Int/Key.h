@@ -20,8 +20,8 @@
 
 /* ═══════ 消抖参数（10ms 为单位） ═══════ */
 #define KEY_DEBOUNCE_TICK  3
-#define KEY_LONG_30S       3000
-#define KEY_DOUBLE_15S     1500
+#define KEY_LONG_30S       200 //3000
+#define KEY_DOUBLE_15S     200
 
 /* ═══════ 按键事件 ═══════ */
 typedef enum {

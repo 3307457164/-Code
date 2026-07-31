@@ -78,27 +78,28 @@ void Key_Scan_10ms(void)
                 g_key[i].debounce++;
         }
 
-        if (g_key[i].debounce >= KEY_DEBOUNCE_TICK) {
+         if (g_key[i].debounce >= KEY_DEBOUNCE_TICK) {
+            if (!g_key[i].stable) {
+                g_key[i].long_done = 0;
+            }
             g_key[i].stable = 1;
             if (g_key[i].tick < 65535)
                 g_key[i].tick++;
         } else {
             g_key[i].stable = 0;
             g_key[i].tick = 0;
-            g_key[i].long_done = 0;
         }
     }
 
     /* ── 双键组合：上 + 停止 ── */
     up_pressed  = g_key[0].stable;
     st_pressed  = g_key[2].stable;
-
     if (up_pressed && st_pressed) {
         g_dual_up_stop++;
         if (g_dual_up_stop >= KEY_DOUBLE_15S) {
             g_dual_up_stop = 0;
-            g_event = KEY_UP_STOP_LONG;
             Key_ClearAll();
+            g_event = KEY_UP_STOP_LONG;   /* 移到 ClearAll 后面 */
             return;
         }
     } else {
@@ -116,8 +117,8 @@ void Key_Scan_10ms(void)
         g_dual_dn_stop++;
         if (g_dual_dn_stop >= KEY_DOUBLE_15S) {
             g_dual_dn_stop = 0;
-            g_event = KEY_DN_STOP_LONG;
             Key_ClearAll();
+            g_event = KEY_DN_STOP_LONG;
             return;
         }
     } else {
