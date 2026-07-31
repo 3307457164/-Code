@@ -21,6 +21,7 @@ void Debug_Init(void)
     com.UART_RxEnable = DISABLE;
 
     UART_Configuration(UART1, &com);
+    TI = 1;    /* 允许首次发送 */
 }
 
 /**
@@ -30,8 +31,10 @@ void Debug_Init(void)
 void debug_println(const char *str)
 {
     while (*str) {
-        TX1_write2buff(*str++);
+        SBUF = *str++;
+        while (!TI);
+        TI = 0;
     }
-    TX1_write2buff('\r');
-    TX1_write2buff('\n');
+    SBUF = '\r'; while (!TI); TI = 0;
+    SBUF = '\n'; while (!TI); TI = 0;
 }

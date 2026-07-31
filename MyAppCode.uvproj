@@ -13,13 +13,13 @@
       <uAC6>0</uAC6>
       <TargetOption>
         <TargetCommonOption>
-          <Device>AI8H2K32U Series</Device>
+          <Device>AI8H8K64U Series</Device>
           <Vendor>AI</Vendor>
-          <Cpu>IRAM(0-0xFF) XRAM(0-0x08FF) IROM(0-0x7FFF) CLOCK(35000000)</Cpu>
+          <Cpu>IRAM(0-0xFF) XRAM(0-0x1FFF) IROM(0-0xFFF8) CLOCK(35000000)</Cpu>
           <FlashUtilSpec></FlashUtilSpec>
           <StartupFile>"LIB\STARTUP.A51" ("Standard 8051 Startup Code")</StartupFile>
           <FlashDriverDll></FlashDriverDll>
-          <DeviceId>30883</DeviceId>
+          <DeviceId>30596</DeviceId>
           <RegisterFile>AI8H.H</RegisterFile>
           <MemoryEnv></MemoryEnv>
           <Cmp></Cmp>
@@ -186,7 +186,7 @@
         </Utilities>
         <Target51>
           <Target51Misc>
-            <MemoryModel>0</MemoryModel>
+            <MemoryModel>2</MemoryModel>
             <RTOS>0</RTOS>
             <RomSize>2</RomSize>
             <DataHold>0</DataHold>
@@ -273,7 +273,7 @@
               <IRO>
                 <Type>1</Type>
                 <StartAddress>0x0</StartAddress>
-                <Size>0x8000</Size>
+                <Size>0xfff9</Size>
               </IRO>
               <IRA>
                 <Type>0</Type>
@@ -283,7 +283,7 @@
               <XRA>
                 <Type>0</Type>
                 <StartAddress>0x0</StartAddress>
-                <Size>0x900</Size>
+                <Size>0x2000</Size>
               </XRA>
               <XRA512>
                 <Type>0</Type>
@@ -436,6 +436,11 @@
               <FileType>1</FileType>
               <FilePath>.\DriLib\STC8G_H_Exti.c</FilePath>
             </File>
+            <File>
+              <FileName>STC8G_H_I2C.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\DriLib\STC8G_H_I2C.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -460,6 +465,16 @@
               <FileName>wl531.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Int\wl531.c</FilePath>
+            </File>
+            <File>
+              <FileName>OLED.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\OLED.c</FilePath>
+            </File>
+            <File>
+              <FileName>OLED_Data.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\OLED_Data.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -11,7 +11,7 @@
 #include "STC8G_H_GPIO.h"
 
 /* ¨T¨T¨T¨T¨T¨T¨T Òý½Å¶¨Òå ¨T¨T¨T¨T¨T¨T¨T */
-#define KEY_PORT       GPIO_P2
+#define KEY_PORT       P2 //GPIO_P2
 #define KEY_UP_PIN     GPIO_Pin_7    /* P2.7 */
 #define KEY_DOWN_PIN   GPIO_Pin_6    /* P2.6 */
 #define KEY_STOP_PIN   GPIO_Pin_5    /* P2.5 */

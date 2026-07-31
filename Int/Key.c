@@ -66,6 +66,7 @@ void Key_Scan_10ms(void)
 {
     u8 i;
     u8 raw = KEY_PORT & KEY_ALL_MASK;
+    //u8 raw = P2 & KEY_ALL_MASK;
     u8 up_pressed, dn_pressed, st_pressed;
 
     /* ©¤©¤ Öð¼üÏû¶¶ ©¤©¤ */
