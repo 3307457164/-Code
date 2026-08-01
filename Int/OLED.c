@@ -391,21 +391,19 @@ void OLED_ShowChar(u8 x, u8 y, char ch, u8 size)
         }
     } else {
         if (ch < ' ' || ch > '~') ch = ' ';
+        /* 上半部分 */
         for (i = 0; i < 8; i++) {
             for (j = 0; j < 8; j++) {
                 if (OLED_F8x16[ch - ' '][i] & (1 << j)) {
-                    if (y + i < 64) {
-                        OLED_Buf[(y + i) / 8][x + j] |= (1 << ((y + i) & 0x07));
-                    }
+                    OLED_DrawPoint(x + i, y + j);
                 }
             }
         }
+        /* 下半部分 */
         for (i = 0; i < 8; i++) {
             for (j = 0; j < 8; j++) {
                 if (OLED_F8x16[ch - ' '][i + 8] & (1 << j)) {
-                    if (y + 8 + i < 64) {
-                        OLED_Buf[(y + 8 + i) / 8][x + j] |= (1 << ((y + 8 + i) & 0x07));
-                    }
+                    OLED_DrawPoint(x + i, y + 8 + j);
                 }
             }
         }
@@ -431,10 +429,14 @@ void OLED_ShowString(u8 x, u8 y, char *str, u8 size)
             if (p) {
                 for (i = 0; i < 16; i++) {
                     for (j = 0; j < 8; j++) {
-                        if (p[i * 2] & (0x80 >> j))
-                            OLED_DrawPoint(x + j, y + i);
-                        if (p[i * 2 + 1] & (0x80 >> j))
-                            OLED_DrawPoint(x + 8 + j, y + i);
+                        if (p[i] & (1 << j))
+                            OLED_DrawPoint(x + i, y + j);
+                    }
+                }
+                for (i = 0; i < 16; i++) {
+                    for (j = 0; j < 8; j++) {
+                        if (p[i + 16] & (1 << j))
+                            OLED_DrawPoint(x + i, y + 8 + j);
                     }
                 }
             } else {
@@ -449,6 +451,7 @@ void OLED_ShowString(u8 x, u8 y, char *str, u8 size)
         }
     }
 }
+
 
 /* ========================== 数字显示 ========================== */
 

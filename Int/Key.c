@@ -23,7 +23,8 @@ static KeySlot g_key[4];
 static u8      g_event;
 static u16     g_dual_up_stop;
 static u16     g_dual_dn_stop;
-
+static u8      g_dual_up_done;   /* 上+停已触发 */
+static u8      g_dual_dn_done;   /* 下+停已触发 */
 /**
  * @brief 按键初始化
  */
@@ -43,6 +44,8 @@ void Key_Init(void)
     g_event = KEY_NONE;
     g_dual_up_stop = 0;
     g_dual_dn_stop = 0;
+    g_dual_up_done = 0;
+    g_dual_dn_done = 0;
 
     g_key[0].pin = KEY_UP_PIN;
     g_key[1].pin = KEY_DOWN_PIN;
@@ -94,39 +97,48 @@ void Key_Scan_10ms(void)
     /* ── 双键组合：上 + 停止 ── */
     up_pressed  = g_key[0].stable;
     st_pressed  = g_key[2].stable;
-    if (up_pressed && st_pressed) {
+
+    if (up_pressed && st_pressed && !g_dual_up_done) {
         g_dual_up_stop++;
         if (g_dual_up_stop >= KEY_DOUBLE_15S) {
             g_dual_up_stop = 0;
-            Key_ClearAll();
-            g_event = KEY_UP_STOP_LONG;   /* 移到 ClearAll 后面 */
+            //Key_ClearAll();
+            g_dual_up_done = 1;
+            g_key[0].suppress = 1;
+            g_key[2].suppress = 1;
+            g_event = KEY_UP_STOP_LONG;
             return;
         }
-    } else {
+    } else if (!up_pressed || !st_pressed) {
         if (g_dual_up_stop > 0) {
             g_key[0].suppress = 1;
             g_key[2].suppress = 1;
         }
         g_dual_up_stop = 0;
+        g_dual_up_done = 0;
     }
 
     /* ── 双键组合：下 + 停止 ── */
     dn_pressed = g_key[1].stable;
 
-    if (dn_pressed && st_pressed) {
+    if (dn_pressed && st_pressed && !g_dual_dn_done) {
         g_dual_dn_stop++;
         if (g_dual_dn_stop >= KEY_DOUBLE_15S) {
             g_dual_dn_stop = 0;
-            Key_ClearAll();
+            //Key_ClearAll();
+            g_dual_dn_done = 1;
+            g_key[1].suppress = 1;
+            g_key[2].suppress = 1;
             g_event = KEY_DN_STOP_LONG;
             return;
         }
-    } else {
+    } else if (!dn_pressed || !st_pressed) {
         if (g_dual_dn_stop > 0) {
             g_key[1].suppress = 1;
             g_key[2].suppress = 1;
         }
         g_dual_dn_stop = 0;
+        g_dual_dn_done = 0;
     }
 
     /* ── 锁键 30s 长按 ── */
@@ -172,6 +184,8 @@ void Key_ClearAll(void)
     g_event = KEY_NONE;
     g_dual_up_stop = 0;
     g_dual_dn_stop = 0;
+    g_dual_up_done = 0;
+    g_dual_dn_done = 0;
     for (i = 0; i < 4; i++) {
         g_key[i].debounce   = 0;
         g_key[i].stable     = 0;

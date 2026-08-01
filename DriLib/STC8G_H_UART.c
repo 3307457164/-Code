@@ -380,9 +380,9 @@ void PrintString(u8 UARTx, u8 *puts)
 //}
 char putchar(char c)
 {
-    SBUF = c;
-    while (!TI);
-    TI = 0;
+    while (!TI);   // 等待发送完成（或发送缓冲空）
+    TI = 0;        // 清除标志
+    SBUF = c;      // 写入新数据
     return c;
 }
 
