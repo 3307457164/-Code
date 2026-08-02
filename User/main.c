@@ -1,7 +1,7 @@
 /**
  * @file    main.c
- * @brief   å·é—¸é—¨æ§åˆ¶ - ä¸šåŠ¡é€»è¾‘æ¿ä¸»ç¨‹åº
- *          OLEDæ˜¾ç¤º / æŒ‰é”®æ‰«æ / é¥æ§è§£ç  / ä¸²å£è°ƒè¯•
+ * @brief   ¾íÕ¢ÃÅ¿ØÖÆ - ÒµÎñÂß¼­°åÖ÷³ÌĞò
+ *          OLEDÏÔÊ¾ / °´¼üÉ¨Ãè / Ò£¿Ø½âÂë / ´®¿Úµ÷ÊÔ
  */
 
 #include "STC8H.h"
@@ -9,6 +9,7 @@
 #include "Key.h"
 #include "OLED.h"
 #include "wl531.h"
+#include "Wtn6170.h"
 
 void main()
 {
@@ -17,16 +18,20 @@ void main()
 
     EAXSFR();
 
-    Key_Init();
     Debug_Init();
+    #if 0
+    Key_Init();
     Wl531_Init();
-    EA = 1;                         /* å¼€å¯å…¨å±€ä¸­æ–­ï¼ŒTimer0 å¼€å§‹å·¥ä½œ */
-
+    EA = 1;
+    #endif 
+    delay_ms(100);                        
+    Wtn6170_Init();
+    Wtn6170_Play(0x01);
     printf("Init Succes\r\n");
-
     while(1)
     {
-        Key_Scan_10ms();            /* æŒ‰é”®æ‰«æï¼ˆæ¯ 10ms è°ƒç”¨ä¸€æ¬¡ï¼‰ */
+        #if 0
+        Key_Scan_10ms();            
         code_data = Wl531_GetCode();
         key = Key_GetEvent();
 
@@ -41,5 +46,6 @@ void main()
         }
 
         delay_ms(10);
+        #endif
     }
 }
