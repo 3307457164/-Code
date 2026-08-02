@@ -3,7 +3,7 @@
 
 /////////////////////////////////////////////////
 
-//包含本头文件后,不用另外再包含"REG51.H"
+//????????????,?????????????"REG51.H"
 
 sfr         P0          =           0x80;
     sbit    P00         =           P0^0;
@@ -254,8 +254,8 @@ sfr         P7          =           0xf8;
 sfr         USBADR      =           0xfc;
 sfr         RSTCFG      =           0xff;
 
-//如下特殊功能寄存器位于扩展RAM区域
-//访问这些寄存器,需先将P_SW2的BIT7设置为1,才可正常读写
+//??????????????λ?????RAM????
+//??????Щ?????,?????P_SW2??BIT7?????1,?????????д
 
 /////////////////////////////////////////////////
 //FF00H-FFFFH
@@ -951,11 +951,11 @@ sfr         RSTCFG      =           0xff;
 //sfr       USBCON      =           0xf4;
 //sfr       USBADR      =           0xfc;
 
-//使用方法:
+//??÷???:
 //      char dat;
 //
-//      READ_USB(CSR0, dat);        //读USB寄存器
-//      WRITE_USB(FADDR, 0x00);     //写USB寄存器
+//      READ_USB(CSR0, dat);        //??USB?????
+//      WRITE_USB(FADDR, 0x00);     //дUSB?????
 
 #define     READ_USB(reg, dat)          \
             {                           \
@@ -1126,8 +1126,8 @@ sfr         RSTCFG      =           0xff;
 
 /////////////////////////////////////////////////
 
-#define	EAXSFR()		P_SW2 |= 0x80		/* MOVX A,@DPTR/MOVX @DPTR,A指令的操作对象为扩展SFR(XSFR) */
-#define	EAXRAM()		P_SW2 &= ~0x80		/* MOVX A,@DPTR/MOVX @DPTR,A指令的操作对象为扩展RAM(XRAM) */
+#define	EAXSFR()		P_SW2 |= 0x80		/* MOVX A,@DPTR/MOVX @DPTR,A???????????????SFR(XSFR) */
+#define	EAXRAM()		P_SW2 &= ~0x80		/* MOVX A,@DPTR/MOVX @DPTR,A???????????????RAM(XRAM) */
 
 /////////////////////////////////////////////////
 #define NOP1()  _nop_()

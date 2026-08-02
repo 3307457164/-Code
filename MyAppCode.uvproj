@@ -381,6 +381,11 @@
               <FileType>1</FileType>
               <FilePath>.\User\main.c</FilePath>
             </File>
+            <File>
+              <FileName>ISR.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\ISR.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -475,6 +480,11 @@
               <FileName>OLED_Data.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Int\OLED_Data.c</FilePath>
+            </File>
+            <File>
+              <FileName>Wtn6170.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\Wtn6170.c</FilePath>
             </File>
           </Files>
         </Group>

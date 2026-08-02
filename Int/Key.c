@@ -102,10 +102,9 @@ void Key_Scan_10ms(void)
         g_dual_up_stop++;
         if (g_dual_up_stop >= KEY_DOUBLE_15S) {
             g_dual_up_stop = 0;
-            //Key_ClearAll();
             g_dual_up_done = 1;
-            g_key[0].suppress = 1;
-            g_key[2].suppress = 1;
+            g_key[0].long_done = 1;
+            g_key[2].long_done = 1;
             g_event = KEY_UP_STOP_LONG;
             return;
         }
@@ -118,17 +117,15 @@ void Key_Scan_10ms(void)
         g_dual_up_done = 0;
     }
 
-    /* ── 双键组合：下 + 停止 ── */
+    /* ── 双键组合：下 + 停止（同理）── */
     dn_pressed = g_key[1].stable;
-
     if (dn_pressed && st_pressed && !g_dual_dn_done) {
         g_dual_dn_stop++;
         if (g_dual_dn_stop >= KEY_DOUBLE_15S) {
             g_dual_dn_stop = 0;
-            //Key_ClearAll();
             g_dual_dn_done = 1;
-            g_key[1].suppress = 1;
-            g_key[2].suppress = 1;
+            g_key[1].long_done = 1;
+            g_key[2].long_done = 1;
             g_event = KEY_DN_STOP_LONG;
             return;
         }

@@ -1,0 +1,15 @@
+/**
+ * @file    ISR.h
+ * @brief   中断服务函数集中管理 - 头文件
+ */
+
+#ifndef __ISR_H
+#define __ISR_H
+
+#include "Config.h"
+#include "Key.h"
+#include "wl531.h"
+
+void ISR_Init(void);
+
+#endif
