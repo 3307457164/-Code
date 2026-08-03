@@ -486,6 +486,11 @@
               <FileType>1</FileType>
               <FilePath>.\Int\Wtn6170.c</FilePath>
             </File>
+            <File>
+              <FileName>Motor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\Motor.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
