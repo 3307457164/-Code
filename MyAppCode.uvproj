@@ -495,6 +495,33 @@
         </Group>
         <Group>
           <GroupName>App</GroupName>
+          <Files>
+            <File>
+              <FileName>StateMachine.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\StateMachine.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Work.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\StateMachine_Work.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Setup.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\StateMachine_Setup.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Running.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\StateMachine_Running.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Learn.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\StateMachine_Learn.c</FilePath>
+            </File>
+          </Files>
         </Group>
       </Groups>
     </Target>

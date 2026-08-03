@@ -1,0 +1,36 @@
+#ifndef __STATE_MACHINE_H
+#define __STATE_MACHINE_H
+
+#include "Type_def.h"
+
+/* ── 状态枚举 ── */
+typedef enum {
+    STATE_WORK    = 0,
+    STATE_RUNNING = 1,
+    STATE_SETUP   = 2,
+    STATE_LEARN   = 3,
+} AppState_t;
+
+/* ── 事件枚举 ── */
+typedef enum {
+    EVENT_NONE         = 0,
+    EVENT_KEY_UP,
+    EVENT_KEY_DOWN,
+    EVENT_KEY_STOP,
+    EVENT_KEY_LOCK,
+    EVENT_PASSWORD_OK,
+    EVENT_RUN_COMPLETE,
+} AppEvent_t;
+
+/* ── 转换表条目 ── */
+typedef struct {
+    AppState_t   cur_state;
+    AppEvent_t   event;
+    AppState_t (*action)(void);    /* 返回新状态 */
+} TransItem_t;
+
+/* ── 引擎 ── */
+void SM_Init(void);
+void SM_Run(AppEvent_t event);
+
+#endif
