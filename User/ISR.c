@@ -14,3 +14,16 @@ void Timer0_ISR_Handler(void) interrupt TMR0_VECTOR
 {
     Wl531_Poll_50us();
 }
+
+/** @brief UART2 接收中断：填充 RX2_Buffer */
+void UART2_ISR_Handler(void) interrupt UART2_VECTOR
+{
+    if (S2CON & 0x01)                       /* RI2 */
+    {
+        S2CON &= ~0x01;                     /* 清 RI2 */
+        RX2_Buffer[COM2.RX_Cnt] = S2BUF;
+        if (COM2.RX_Cnt < COM_RX2_Lenth)
+            COM2.RX_Cnt++;
+        COM2.RX_TimeOut = TimeOutSet2;
+    }
+}

@@ -39,21 +39,19 @@ static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
     u16 timeout;
     u8 rx_len;
 
-    /* 计算 CRC */
+    /* 计算并发送 CRC */
     crc = Motor_CRC8(frame, len);
-
-    /* 直接操作寄存器发送，不使用 TX2_write2buff（避免阻塞死循环） */
     for (i = 0; i < len; i++)
     {
         S2BUF = frame[i];
-        while (!(S2CON & 0x02));    /* 等待 TI2 */
-        S2CON &= ~0x02;             /* 清除 TI2 */
+        while (!(S2CON & 0x02));
+        S2CON &= ~0x02;
     }
-    S2BUF = crc;                    /* 发送 CRC */
+    S2BUF = crc;
     while (!(S2CON & 0x02));
     S2CON &= ~0x02;
 
-    /* 等待应答 */
+    /* 等第一个字节（长度） */
     timeout = 0;
     while (COM2.RX_Cnt == 0)
     {
@@ -66,12 +64,23 @@ static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
         }
     }
 
-    /* 首字节为应答数据长度 */
     rx_len = RX2_Buffer[0];
-    COM2.RX_Cnt = 0;
 
-    /* 写命令应答：[长度][CRC8]，读命令应答：[长度][数据...][CRC8] */
-    /* 把剩余数据（不含 CRC）拷入 resp */
+    /* 等剩余字节: rx_len 数据 + 1 CRC */
+    timeout = 0;
+    while (COM2.RX_Cnt < (u16)(rx_len + 2))
+    {
+        delay_ms(1);
+        timeout++;
+        if (timeout > MOTOR_RESP_TIMEOUT)
+        {
+            COM2.RX_Cnt = 0;
+            return 0;
+        }
+    }
+
+    /* 拷贝数据（跳过长度字节和末尾 CRC） */
+    COM2.RX_Cnt = 0;
     for (i = 0; i < rx_len; i++)
         resp[i] = RX2_Buffer[1 + i];
 
@@ -86,13 +95,20 @@ void Motor_Init(void)
     COMx_InitDefine com;
 
     com.UART_Mode     = UART_8bit_BRTx;
-    com.UART_BaudRate = 115200;
+    //com.UART_BaudRate = 115200;
+		com.UART_BaudRate = 9600;
+		//com.UART_BaudRate = 19200;
+		//com.UART_BaudRate = 38400;
+		//com.UART_BaudRate = 57600;
     com.UART_RxEnable = ENABLE;
 
     UART_Configuration(UART2, &com);
 
     /* UART2 引脚映射: S2_S=0 → P1.0(RXD2) / P1.1(TXD2) */
     P_SW2 &= ~0x01;
+	
+	    /* 开启 UART2 接收中断 */
+    IE2 |= 0x01;        /* ES2 = 1 */
 }
 
 /**
@@ -102,24 +118,19 @@ void Motor_Init(void)
  * @param dat 数据指针
  * @return 1=成功, 0=失败
  */
-u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat) 
+u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
 {
-    u8 frame[4];
-    u8 resp[32];
-    u8 i, rx_len;
+    u8 frame[16];
+    u8 dummy[4];
+    u8 i;
 
-    frame[0] = VFD_ADDR_READ;
+    frame[0] = VFD_ADDR_WRITE;            // ← 写地址
     frame[1] = reg;
     frame[2] = len;
+    for (i = 0; i < len; i++)
+        frame[3 + i] = dat[i];
 
-    rx_len = Motor_SendFrame(frame, 3, resp);
-    if (rx_len == 0)
-        return 0;
-
-    for (i = 0; i < rx_len; i++)
-        dat[i] = resp[i];
-
-    return rx_len;
+    return (Motor_SendFrame(frame, (u8)(3 + len), dummy) != 0xFF);
 }
 
 /**

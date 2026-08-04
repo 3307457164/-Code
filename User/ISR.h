@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "Key.h"
 #include "wl531.h"
+#include "STC8G_H_UART.h"
 
 void ISR_Init(void);
 

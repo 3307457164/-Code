@@ -16,7 +16,7 @@ void Debug_Init(void)
     COMx_InitDefine com;
 
     com.UART_Mode     = UART_8bit_BRTx;
-    com.UART_BRT_Use  = BRT_Timer2;
+    com.UART_BRT_Use  = BRT_Timer1;
     com.UART_BaudRate = 115200ul;
     com.UART_RxEnable = DISABLE;
 
