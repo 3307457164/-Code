@@ -8,13 +8,11 @@
 #define VFD_ADDR_READ    0xC4
 #define VFD_ADDR_WRITE   0xC5
 
-/* ---- 常用寄存器地址 ---- */
-#define REG_RUN_STATUS         0x00
-#define REG_OPERATION_MODE     0x02
-#define REG_CUR_SPEED          0x1C
-#define REG_CUR_POSITION       0x20
-#define REG_TARGET_SPEED       0x2C
-#define REG_TARGET_POSITION    0x30
+/* ---- 寄存器地址 ---- */
+#define REG_RUN_STATUS        0x00    /* 运行状态 (16-bit, 只读) */
+#define REG_OPERATION_MODE    0x02    /* 命令模式 (8-bit, 读写) */
+#define REG_CUR_SPEED         0x1C    /* 读当前速度+位置 (连续 8 字节) */
+#define REG_TARGET_SPEED      0x2C    /* 写目标速度+位置 (连续 8 字节) */
 
 /* ---- 运行模式 ---- */
 #define MODE_STOP         0
