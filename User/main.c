@@ -64,29 +64,33 @@ void main()
         Key_Scan_10ms();
         if (key_num!=KEY_NONE)
         {
-						if (key_num == KEY_UP_SHORT)
-						{
-								u8 raw[] = {0xC5, 0x2C, 0x08, 0x00, 0x00, 0x48, 0x42, 0x00, 0x80, 0x8C, 0x43, 0xB3};
-								u8 i;
+            if (key_num == KEY_UP_SHORT)
+            {
+                u8 m, buf[8];
+                float cur, target;
 
-								/* 先确保位置模式 */
-								{
-										u8 m = MODE_POSITION;
-										Motor_WriteReg(REG_OPERATION_MODE, 1, &m);
-										delay_ms(100);
-								}
+                /* 1) 模式回 7（VFD 默认值，外包固件就用这个） */
+                m = 7;
+                Motor_WriteReg(0x02, 1, &m);
+                delay_ms(100);
 
-								/* 逐字节裸发文档示例帧 */
-								for (i = 0; i < 12; i++)
-								{
-										S2BUF = raw[i];
-										while (!(S2CON & 0x02));
-										S2CON &= ~0x02;
-								}
+                /* 2) 速度指令：写 0x04，4字节 */
+                FloatToLittleBytes(buf, 10.0f);          /* 速度 Hz，先小点，安全 */
+                Motor_WriteReg(0x04, 4, buf);
+                delay_ms(100);
 
-								delay_ms(2000);
-								printf("pos after: %.1f\r\n", Motor_GetPosition());
-						}
+                /* 3) 目标：写 0x0C，8字节 = 速度+位置，连发两次（外包固件就是发两次） */
+                cur = Motor_GetPosition();
+                target = cur + 30.0f;                    /* 目标 = 当前+30°，可改 -30 试反方向 */
+                FloatToLittleBytes(buf + 0, 10.0f);
+                FloatToLittleBytes(buf + 4, target);
+                Motor_WriteReg(0x0C, 8, buf);
+                delay_ms(100);
+                Motor_WriteReg(0x0C, 8, buf);
+
+                delay_ms(3000);
+                printf("cur=%.1f tgt=%.1f now=%.1f\r\n", cur, target, Motor_GetPosition());
+            }
             else if(key_num == KEY_LOCK_SHORT)
             {
                 Motor_Stop();
