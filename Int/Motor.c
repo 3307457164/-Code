@@ -23,6 +23,24 @@ static u8 Motor_CRC8(u8 *buf, u8 len)
     return crc;
 }
 
+/* 小端字节序 → C51 float */
+static float Motor_LittleToFloat(u8 *p)
+{
+    u32 bits;
+    bits = ((u32)p[3] << 24) | ((u32)p[2] << 16) | ((u32)p[1] << 8) | p[0];
+    return *((float *)&bits);
+}
+
+/* C51 float → 小端字节序 */
+static void Motor_FloatToLittle(u8 *p, float f)
+{
+    u32 bits = *((u32 *)&f);
+    p[0] = (u8)(bits >>  0);
+    p[1] = (u8)(bits >>  8);
+    p[2] = (u8)(bits >> 16);
+    p[3] = (u8)(bits >> 24);
+}
+
 /**
  * @brief 发送命令帧并等待应答（含 CRC 校验）
  * @param frame 命令帧数据（不含 CRC）
@@ -105,21 +123,42 @@ void Motor_Init(void)
 
     UART_Configuration(UART2, &com);
 
-    /* UART2 引脚映射: S2_S=0 → P1.0(RXD2) / P1.1(TXD2) */
+    /* ★ 1. P1.1 配成推挽输出（STC8H 复位后 P1 默认高阻！） */
+    P1M1 &= ~0x02;
+    P1M0 |=  0x02;
+
+    /* ★ 2. 强制 8 位模式（STC8G 库漏清了 SM1_2） */
+    S2CON &= ~0xC0;     /* 清 SM0_2 + SM1_2，保留 REN_2 接收使能 */
+
+    /* 3. UART2 引脚映射 P1.0/P1.1 */
     P_SW2 &= ~0x01;
 
-    /* 开启 UART2 接收中断 */
+    /* 4. 开启 UART2 接收中断 */
     IE2 |= 0x01;
 }
 
 /**
  * @brief 写变频器寄存器
  */
+//u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
+//{
+//    u8 frame[16];
+//    u8 dummy[16];
+//    u8 i;
+
+//    frame[0] = VFD_ADDR_WRITE;
+//    frame[1] = reg;
+//    frame[2] = len;
+//    for (i = 0; i < len; i++)
+//        frame[3 + i] = dat[i];
+
+//    return (Motor_SendFrame(frame, (u8)(3 + len), dummy) != 0);
+//}
+
 u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
 {
     u8 frame[16];
-    u8 dummy[4];
-    u8 i;
+    u8 i, crc;
 
     frame[0] = VFD_ADDR_WRITE;
     frame[1] = reg;
@@ -127,7 +166,18 @@ u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
     for (i = 0; i < len; i++)
         frame[3 + i] = dat[i];
 
-    return (Motor_SendFrame(frame, (u8)(3 + len), dummy) != 0);
+    crc = Motor_CRC8(frame, (u8)(3 + len));
+    for (i = 0; i < 3 + len; i++)
+    {
+        S2BUF = frame[i];
+        while (!(S2CON & 0x02));
+        S2CON &= ~0x02;
+    }
+    S2BUF = crc;
+    while (!(S2CON & 0x02));
+    S2CON &= ~0x02;
+
+    return 1;   /* 写命令 VFD 不回包，发完即成功，用读回验证 */
 }
 
 /**
@@ -167,16 +217,15 @@ void Motor_Stop(void)
  * @param speed_hz 运行速度 (Hz)
  * @param pos_deg  目标位置 (度)
  */
-void Motor_RunToPos(float speed_hz, float pos_deg)
+
+u8 Motor_RunToPos(float speed_hz, float pos_deg)
 {
     u8 buf[8];
 
-    /* 小端序 float32：前 4 字节速度，后 4 字节位置 */
-    *((float *)(buf + 0)) = speed_hz;
-    *((float *)(buf + 4)) = pos_deg;
+    Motor_FloatToLittle(buf + 0, speed_hz);   /* 50.0 -> 00 00 48 42 */
+    Motor_FloatToLittle(buf + 4, pos_deg);    /* 281.0 -> 00 80 8C 43 */
 
-    /* 写 0x2C，连续 8 字节：[target_speed][target_position] */
-    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
+    return Motor_WriteReg(REG_TARGET_SPEED, 8, buf);   /* C5 2C 08 8字节 CRC */
 }
 
 /**
@@ -187,11 +236,10 @@ float Motor_GetSpeed(void)
 {
     u8 buf[8];
 
-    /* 读 0x1C，8 字节 → [cur_speed float32][cur_position float32] */
     if (Motor_ReadReg(REG_CUR_SPEED, 8, buf) < 8)
         return 0.0;
 
-    return *((float *)(buf + 0));
+    return Motor_LittleToFloat(buf + 0);
 }
 
 /**
@@ -202,9 +250,9 @@ float Motor_GetPosition(void)
 {
     u8 buf[8];
 
-    /* 读 0x1C，8 字节 → [cur_speed float32][cur_position float32] */
     if (Motor_ReadReg(REG_CUR_SPEED, 8, buf) < 8)
         return 0.0;
 
-    return *((float *)(buf + 4));
+    return Motor_LittleToFloat(buf + 4);
 }
+

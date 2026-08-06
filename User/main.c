@@ -12,74 +12,87 @@
 #include "Wtn6170.h"
 #include "Motor.h"
 
+static float BytesToFloat(u8 *p)
+{
+    u32 bits;
+    bits = ((u32)p[3] << 24) | ((u32)p[2] << 16) | ((u32)p[1] << 8) | p[0];
+    return *((float *)&bits);
+}
+
+static void FloatToLittleBytes(u8 *p, float f)
+{
+    u32 bits = *((u32 *)&f);
+    p[0] = (u8)(bits >>  0);
+    p[1] = (u8)(bits >>  8);
+    p[2] = (u8)(bits >> 16);
+    p[3] = (u8)(bits >> 24);
+}
+
 void main()
 {
-    u8 key = 0;
-    float motor_pos=0;
-    static u16 pos_tick=0;
-    u8 ver_buf[4];
-    //Wl531_Result code_data;
-
+    u8 re_buf=0;
     EAXSFR();
 
     Debug_Init();
     Key_Init();
     Motor_Init();
     EA = 1;
-    #if 0
-    Key_Init();
-    Wl531_Init();
-    EA = 1;
-    #endif 
     delay_ms(2000);
-    #if 0                        
-    Wtn6170_Init();
-    Wtn6170_Play(0x01);
-    #endif
     printf("Init Succes\r\n");
-    delay_ms(2000);
-    /* 读固件版本测试：寄存器 0x40，长度 4 */
-    if (Motor_ReadReg(0x40, 4, ver_buf) > 0)
-    {
-        printf("Firmware: %bd.%bd\r\n", ver_buf[0], ver_buf[1]);
-    }
-    else
-    {
-        printf("VFD no response!\r\n");
-    }
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+
+        /* 读设备地址 */
+    if (Motor_ReadReg(0x54, 1, &re_buf) > 0)printf("addr=%02bX, ", re_buf);
+    else printf("addr=FAIL, ");
+
     while(1)
     {
-        #if 1
-        Key_Scan_10ms();            
-        //code_data = Wl531_GetCode();
-        key = Key_GetEvent();
-
-        if (key != KEY_NONE)
+        float pos, speed;
+        u8 key_num=0;
+        key_num = Key_GetEvent();
+        Key_Scan_10ms();
+        if (key_num!=KEY_NONE)
         {
-            printf("keynum:%bd\r\n", key);
-            if (key == KEY_UP_SHORT)
-            {
-                Motor_RunToPos(50.0,180.0);
-                printf("RunToPos\r\n");
-            }
-            else if (key == KEY_DOWN_SHORT)
+						if (key_num == KEY_UP_SHORT)
+						{
+								u8 raw[] = {0xC5, 0x2C, 0x08, 0x00, 0x00, 0x48, 0x42, 0x00, 0x80, 0x8C, 0x43, 0xB3};
+								u8 i;
+
+								/* 先确保位置模式 */
+								{
+										u8 m = MODE_POSITION;
+										Motor_WriteReg(REG_OPERATION_MODE, 1, &m);
+										delay_ms(100);
+								}
+
+								/* 逐字节裸发文档示例帧 */
+								for (i = 0; i < 12; i++)
+								{
+										S2BUF = raw[i];
+										while (!(S2CON & 0x02));
+										S2CON &= ~0x02;
+								}
+
+								delay_ms(2000);
+								printf("pos after: %.1f\r\n", Motor_GetPosition());
+						}
+            else if(key_num == KEY_LOCK_SHORT)
             {
                 Motor_Stop();
-                printf("stop\r\n");
-            } 
+                printf("Stop");
+            }
         }
-        if ((pos_tick++)>500)
-        {
-            motor_pos = Motor_GetPosition();
-            printf("motor_pos:%.1f\r\n",motor_pos);
-        }
-
-/*         if (code_data.valid)
-        {
-            printf("RF:0x%06lX\r\n", code_data.value);
-        } */
-
         delay_ms(10);
-        #endif
     }
 }
