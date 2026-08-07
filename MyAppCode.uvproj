@@ -386,6 +386,11 @@
               <FileType>1</FileType>
               <FilePath>.\User\ISR.c</FilePath>
             </File>
+            <File>
+              <FileName>SysTick.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\SysTick.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -455,6 +460,16 @@
               <FileName>Debug.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Com\Debug.c</FilePath>
+            </File>
+            <File>
+              <FileName>Angle.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Com\Angle.c</FilePath>
+            </File>
+            <File>
+              <FileName>Queue.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Com\Queue.c</FilePath>
             </File>
           </Files>
         </Group>

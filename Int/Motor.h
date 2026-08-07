@@ -1,3 +1,8 @@
+/**
+ * @file    Motor.h
+ * @brief   卷闸门电机(VFD)驱动 - 接口定义
+ * @note    寄存器地址以实测可驱动电机的外包固件为准，勿用通用版文档(0x2C/0x30)
+ */
 #ifndef __MOTOR_H
 #define __MOTOR_H
 
@@ -5,37 +10,34 @@
 #include "STC8G_H_UART.h"
 
 /* ---- 设备地址（默认 0x62）---- */
-/* #define VFD_ADDR_READ    0xC4
-#define VFD_ADDR_WRITE   0xC5 */
 #define VFD_DEV_ADDR     0x62
-#define VFD_ADDR_READ    ((VFD_DEV_ADDR << 1) | 0)
-#define VFD_ADDR_WRITE   ((VFD_DEV_ADDR << 1) | 1)
+#define VFD_ADDR_READ    ((VFD_DEV_ADDR << 1) | 0)   /* 0xC4 */
+#define VFD_ADDR_WRITE   ((VFD_DEV_ADDR << 1) | 1)   /* 0xC5 */
 
-/* ---- 寄存器地址 ---- */
-#define REG_RUN_STATUS        0x00    /* 运行状态 (16-bit, 只读) */
-#define REG_OPERATION_MODE    0x02    /* 命令模式 (8-bit, 读写) */
-#define REG_CUR_SPEED         0x1C    /* 读当前速度+位置 (连续 8 字节) */
-#define REG_TARGET_SPEED      0x2C    /* 写目标速度+位置 (连续 8 字节) */
-#define REG_TARGET_POSITION   0x30    /* 目标位置模式(float32) */
+/* ---- 寄存器地址（本 VFD 卷帘门版实测有效）---- */
+#define REG_RUN_STATUS      0x00    /* 运行状态 (16-bit, 只读)，bit4=上限位 bit5=下限位 bit6=传感器丢失 */
+#define REG_OPERATION_MODE  0x02    /* 控制模式 (8-bit, 读写)：0=停机 7=手动V/F */
+#define REG_SPEED_CMD       0x04    /* 速度指令 (float32, 写) */
+#define REG_TARGET          0x0C    /* 目标速度+位置 (连续 8 字节, 写) */
+#define REG_CUR_SPEED       0x1C    /* 当前速度+位置 (连续 8 字节, 只读) */
+#define REG_CUR_POSITION    0x20    /* 当前位置 (float32, 度) */
+/* 注：通用版协议 0x2C(目标速度+位置)/0x30(目标位置) 在本 VFD 上写无效，
+ *     保留仅为参考，勿用于运行控制 */
 
 /* ---- 运行模式 ---- */
-#define MODE_STOP         0
-#define MODE_POSITION     5
+#define MODE_STOP         0        /* 停机 */
+#define MODE_VF_MANUAL    7        /* 手动V/F模式（VFD 默认值，外包固件实测可驱动） */
 
 /* ---- 响应超时 (ms) ---- */
 #define MOTOR_RESP_TIMEOUT  100
 
 /* ---- 公开接口 ---- */
-void Motor_Init(void);
-void Motor_Stop(void);
-u8 Motor_RunToPos(float speed_hz, float pos_deg);
-float Motor_GetSpeed(void);
-float Motor_GetPosition(void);
-u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat);
-u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat);
+void  Motor_Init(void);                              /* 初始化 UART2 (P1.0/P1.1, 9600) */
+u8    Motor_WriteReg(u8 reg, u8 len, u8 *dat);       /* 写寄存器（发完即成功，不回包等待） */
+u8    Motor_ReadReg(u8 reg, u8 len, u8 *dat);        /* 读寄存器（含 CRC 校验） */
+void  Motor_SetMode(u8 mode);                        /* 设置控制模式 */
+void  Motor_Stop(void);                              /* 停机（写模式 0） */
+u8    Motor_RunToPos(float speed_hz, float pos_deg); /* 以指定速度运行到目标位置 */
+u8 Motor_GetPosition(float *pos);                      /* 读当前位置 (度) */
 
-void Motor_ScanTest(void);
-void Motor_ScanAddr(void);
-
-void Motor_TestRaw(void);
 #endif

@@ -2,6 +2,7 @@
 #define __STATE_MACHINE_H
 
 #include "Type_def.h"
+#include "Queue.h"
 
 /* ©¤©¤ ×´Ì¬Ã¶¾Ù ©¤©¤ */
 typedef enum {
@@ -29,8 +30,10 @@ typedef struct {
     AppState_t (*action)(void);    /* ·µ»ØÐÂ×´Ì¬ */
 } TransItem_t;
 
+extern Queue_t event_queue;
+
 /* ©¤©¤ ÒýÇæ ©¤©¤ */
 void SM_Init(void);
-void SM_Run(AppEvent_t event);
+void SM_Run(void);
 
 #endif

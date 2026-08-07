@@ -32,11 +32,12 @@
 // 返回: none.
 // 版本: V1.0, 2020-09-23
 //========================================================================
-void Timer1_ISR_Handler (void) interrupt TMR1_VECTOR		//进中断时已经清除标志
-{
-	// TODO: 在此处添加用户代码
-	P66 = ~P66;
-}
+//extern volatile u16 g_tick;		//1ms 心跳计数 (Time.c)
+
+//void Timer1_ISR_Handler (void) interrupt TMR1_VECTOR		//进中断时已经清除标志
+//{
+//	g_tick++;					//1ms 心跳 +1
+//}
 
 //========================================================================
 // 函数: Timer2_ISR_Handler
@@ -58,11 +59,11 @@ void Timer2_ISR_Handler (void) interrupt TMR2_VECTOR		//进中断时已经清除标志
 // 返回: none.
 // 版本: V1.0, 2020-09-23
 //========================================================================
-void Timer3_ISR_Handler (void) interrupt TMR3_VECTOR		//进中断时已经清除标志
-{
-	// TODO: 在此处添加用户代码
-	P64 = ~P64;
-}
+//void Timer3_ISR_Handler (void) interrupt TMR3_VECTOR		//进中断时已经清除标志
+//{
+//	// TODO: 在此处添加用户代码
+//	P64 = ~P64;
+//}
 
 //========================================================================
 // 函数: Timer4_ISR_Handler

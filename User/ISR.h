@@ -1,6 +1,6 @@
 /**
  * @file    ISR.h
- * @brief   ä¸­æ–­æœåŠ¡å‡½æ•°é›†ä¸­ç®¡ç† - å¤´æ–‡ä»¶
+ * @brief   ÖĞ¶Ï·şÎñº¯Êı¼¯ÖĞ¹ÜÀí - Í·ÎÄ¼ş
  */
 
 #ifndef __ISR_H
@@ -10,6 +10,7 @@
 #include "Key.h"
 #include "wl531.h"
 #include "STC8G_H_UART.h"
+#include "SysTick.h"    
 
 void ISR_Init(void);
 

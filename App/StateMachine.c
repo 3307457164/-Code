@@ -4,6 +4,10 @@
 #include "StateMachine_Running.h"
 #include "StateMachine_Learn.h"
 
+#define EVENT_QUEUE_SIZE 16
+Queue_t event_queue;
+static AppEvent_t event_buf[EVENT_QUEUE_SIZE]; 
+
 /* ── 全局当前状态 ── */
 static AppState_t g_cur_state;
 
@@ -36,19 +40,24 @@ const TransItem_t g_trans_table[] = {
 /* ── 初始化 ── */
 void SM_Init(void)
 {
-    g_cur_state = STATE_WORK;
+    g_cur_state = STATE_SETUP;
+    Queue_Init(&event_queue,(u8*)event_buf,EVENT_QUEUE_SIZE);
 }
 
 /* ── 调度引擎 ── */
-void SM_Run(AppEvent_t event)
+/* 引擎：从队列取一个事件再查表 */
+void SM_Run(void)
 {
+    AppEvent_t event;
     u8 i;
 
+    if (! Dequeue(&event_queue,(u8*)&event))return;//取事件出来执行
+    if (event == EVENT_NONE) return;
     for (i = 0; i < TRANS_TABLE_SIZE; i++)
     {
         if (g_trans_table[i].cur_state == g_cur_state && g_trans_table[i].event == event)
         {
-            g_cur_state = g_trans_table[i].action();
+            g_cur_state = g_trans_table[i].action();//C隐式写法 等价于g_cur_state = (*(g_trans_table[i].action))();   /* 显式版 */
             return;
         }
     }

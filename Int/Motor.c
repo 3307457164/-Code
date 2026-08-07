@@ -1,8 +1,22 @@
+/**
+ * @file    Motor.c
+ * @brief   卷闸门电机(VFD)驱动 - UART2 通信实现
+ * @details 协议要点（以实测可驱动电机的外包固件为准）：
+ *          - 写帧: [0xC5][reg][len][data...][CRC8]，应答 [len][CRC8]
+ *          - 读帧: [0xC4][reg][len][CRC8]，应答 [len][data...][CRC8]
+ *          - CRC8: 多项式 0x31，初值 0xFF，左移
+ *          - 多字节数据: float32 小端序（低字节在前）
+ *          - 让电机转的命令序列: 模式 7(默认) + 写 0x04 速度 + 写 0x0C 目标(速度+位置)，目标连发两次
+ */
+
 #include "Motor.h"
 #include "STC8G_H_Delay.h"
 
 /**
  * @brief CRC8 校验（多项式 0x31，初值 0xFF，左移）
+ * @param buf 数据缓冲区
+ * @param len 数据长度（字节）
+ * @return CRC8 校验值
  */
 static u8 Motor_CRC8(u8 *buf, u8 len)
 {
@@ -23,7 +37,11 @@ static u8 Motor_CRC8(u8 *buf, u8 len)
     return crc;
 }
 
-/* 小端字节序 → C51 float */
+/**
+ * @brief 小端字节序 → C51 float
+ * @param p 4 字节小端数据缓冲区
+ * @return 解析出的 float 值
+ */
 static float Motor_LittleToFloat(u8 *p)
 {
     u32 bits;
@@ -31,7 +49,11 @@ static float Motor_LittleToFloat(u8 *p)
     return *((float *)&bits);
 }
 
-/* C51 float → 小端字节序 */
+/**
+ * @brief C51 float → 小端字节序
+ * @param p 输出缓冲区（4 字节）
+ * @param f 待转换的 float 值
+ */
 static void Motor_FloatToLittle(u8 *p, float f)
 {
     u32 bits = *((u32 *)&f);
@@ -112,6 +134,8 @@ static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
 
 /**
  * @brief 初始化电机驱动串口 (UART2, P1.0 RXD / P1.1 TXD, 9600)
+ * @note  STC8H 复位后 P1 口默认高阻输入，必须把 P1.1 配成推挽输出；
+ *        STC8G 库配置 UART2 漏清 SM1_2 位，需强制 8 位模式。
  */
 void Motor_Init(void)
 {
@@ -138,27 +162,28 @@ void Motor_Init(void)
 }
 
 /**
- * @brief 写变频器寄存器
+ * @brief 清空 UART2 接收残留，防止上一次写应答污染本次命令
  */
-//u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
-//{
-//    u8 frame[16];
-//    u8 dummy[16];
-//    u8 i;
+static void Motor_DrainRx(void)
+{
+    delay_ms(50);              /* 等 VFD 把应答发完（9600bps 最长 ~23ms） */
+    COM2.RX_Cnt = 0;           /* 丢弃残留字节 */
+}
 
-//    frame[0] = VFD_ADDR_WRITE;
-//    frame[1] = reg;
-//    frame[2] = len;
-//    for (i = 0; i < len; i++)
-//        frame[3 + i] = dat[i];
-
-//    return (Motor_SendFrame(frame, (u8)(3 + len), dummy) != 0);
-//}
-
+/**
+ * @brief 写变频器寄存器
+ * @param reg 寄存器地址
+ * @param len 数据长度（字节）
+ * @param dat 待写入数据缓冲区
+ * @return 1 表示已发出（VFD 不回包等待，发完即成功，用读回验证）
+ * @note  VFD 对写命令有 2 字节应答 [len][crc]，必须清掉，否则污染下次读
+ */
 u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
 {
     u8 frame[16];
     u8 i, crc;
+
+    Motor_DrainRx();
 
     frame[0] = VFD_ADDR_WRITE;
     frame[1] = reg;
@@ -177,16 +202,22 @@ u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
     while (!(S2CON & 0x02));
     S2CON &= ~0x02;
 
-    return 1;   /* 写命令 VFD 不回包，发完即成功，用读回验证 */
+    return 1;   /* 发完即成功；下一次命令前的 DrainRx 会吃掉应答 */
 }
 
 /**
  * @brief 读变频器寄存器
+ * @param reg 寄存器地址
+ * @param len 期望读取长度（字节）
+ * @param dat 输出数据缓冲区
+ * @return 实际读到的数据长度（字节），0 表示超时或 CRC 错误
  */
 u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
 {
     u8 frame[4], resp[32];
     u8 i, rlen;
+
+    Motor_DrainRx();
 
     frame[0] = VFD_ADDR_READ;
     frame[1] = reg;
@@ -196,7 +227,10 @@ u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
     if (rlen == 0)
         return 0;
 
-    /* resp 已是纯数据（Motor_SendFrame 跳过了长度字节），直接拷贝 */
+    /* ★ 最多拷贝调用方请求的长度，防止 VFD 返回整块数据时越界 */
+    if (rlen > len)
+        rlen = len;
+
     for (i = 0; i < rlen; i++)
         dat[i] = resp[i];
 
@@ -204,55 +238,80 @@ u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
 }
 
 /**
- * @brief 停机
+ * @brief 设置控制模式
+ * @param mode 模式值：MODE_STOP(0) / MODE_VF_MANUAL(7)
  */
-void Motor_Stop(void)
+void Motor_SetMode(u8 mode)
 {
-    u8 mode = MODE_STOP;
     Motor_WriteReg(REG_OPERATION_MODE, 1, &mode);
 }
 
 /**
- * @brief 以指定转速运行到目标位置（绝对位置模式）
- * @param speed_hz 运行速度 (Hz)
- * @param pos_deg  目标位置 (度)
+ * @brief 停机
+ * @note  模式 0 在本 VFD 上不可靠；外包固件停机 = 写 0x04 速度 0 + 0x0C 目标速度 0，连发两次
  */
+void Motor_Stop(void)
+{
+    u8 z[8] = {0,0,0,0,0,0,0,0};
 
+    Motor_WriteReg(REG_SPEED_CMD, 4, z);   /* 0x04 速度=0 */
+    delay_ms(100);
+    Motor_WriteReg(REG_TARGET, 8, z);      /* 0x0C 目标(速度0+位置0) */
+    delay_ms(100);
+    Motor_WriteReg(REG_TARGET, 8, z);      /* 连发两次 */
+    delay_ms(100);
+    Motor_SetMode(MODE_VF_MANUAL);         /* 停在模式7待机 */
+}
+
+/**
+ * @brief 以指定速度运行到目标位置
+ * @param speed_hz 运行速度 (Hz)，建议先小值(10)验证，再调到 50
+ * @param pos_deg  目标位置 (度)，建议为当前位置 ±30 以内
+ * @return 1 表示命令已发出
+ * @note 实测可驱动的命令序列（来自能转的外包固件）：
+ *       1) 模式回 7（手动V/F，VFD 默认值）
+ *       2) 写 0x04 速度指令 (float32)
+ *       3) 写 0x0C 目标 8 字节（速度+位置），连发两次
+ *       各步之间延时 100ms 等待 VFD 处理。
+ */
 u8 Motor_RunToPos(float speed_hz, float pos_deg)
 {
     u8 buf[8];
 
-    Motor_FloatToLittle(buf + 0, speed_hz);   /* 50.0 -> 00 00 48 42 */
-    Motor_FloatToLittle(buf + 4, pos_deg);    /* 281.0 -> 00 80 8C 43 */
+    /* 1) 控制模式回 7（手动V/F） */
+    Motor_SetMode(MODE_VF_MANUAL);
+    delay_ms(100);
 
-    return Motor_WriteReg(REG_TARGET_SPEED, 8, buf);   /* C5 2C 08 8字节 CRC */
+    /* 2) 速度指令：写 0x04 */
+    Motor_FloatToLittle(buf + 0, speed_hz);
+    Motor_WriteReg(REG_SPEED_CMD, 4, buf);
+    delay_ms(100);
+
+    /* 3) 目标：写 0x0C 连续 8 字节（速度+位置），连发两次 */
+    Motor_FloatToLittle(buf + 0, speed_hz);
+    Motor_FloatToLittle(buf + 4, pos_deg);
+    Motor_WriteReg(REG_TARGET, 8, buf);
+    delay_ms(100);
+    Motor_WriteReg(REG_TARGET, 8, buf);
+
+    return 1;
 }
 
 /**
- * @brief 读取当前速度
- * @return 当前速度 (Hz)，失败返回 0.0
+ * @brief 读取当前位置（外包固件同款读法）
+ * @return 1:获取成功 0:失败
+ * @note  外包固件唯一读 = C4 20 16（0x20 读 22 字节），
+ *        位置 = 块内第 17~20 字节（data[16..19]）小端 float。
+ *        0x1C 不是速度/位置寄存器，勿用。
  */
-float Motor_GetSpeed(void)
+
+u8 Motor_GetPosition(float *pos)
 {
-    u8 buf[8];
+    u8 buf[22];
 
-    if (Motor_ReadReg(REG_CUR_SPEED, 8, buf) < 8)
-        return 0.0;
-
-    return Motor_LittleToFloat(buf + 0);
+    if (Motor_ReadReg(REG_CUR_POSITION, 22, buf) < 22)
+        return 0;
+    if (pos)
+        *pos = Motor_LittleToFloat(buf + 16);
+    return 1;
 }
-
-/**
- * @brief 读取当前位置
- * @return 当前位置 (度)，失败返回 0.0
- */
-float Motor_GetPosition(void)
-{
-    u8 buf[8];
-
-    if (Motor_ReadReg(REG_CUR_SPEED, 8, buf) < 8)
-        return 0.0;
-
-    return Motor_LittleToFloat(buf + 4);
-}
-

@@ -1,6 +1,6 @@
 /**
  * @file    ISR.c
- * @brief   ä¸­æ–­æœåŠ¡å‡½æ•°é›†ä¸­ç®¡ç†
+ * @brief   ÖĞ¶Ï·şÎñº¯Êı¼¯ÖĞ¹ÜÀí
  */
 
 #include "ISR.h"
@@ -9,21 +9,27 @@ void ISR_Init(void)
 {
 }
 
-/** @brief Timer0 ä¸­æ–­ï¼šæ¯ 50us è½®è¯¢ WL531 ç”µå¹³ */
+/** @brief Timer0 ÖĞ¶Ï£ºÃ¿ 50us ÂÖÑ¯ WL531 µçÆ½ */
 void Timer0_ISR_Handler(void) interrupt TMR0_VECTOR
 {
     Wl531_Poll_50us();
 }
 
-/** @brief UART2 æ¥æ”¶ä¸­æ–­ï¼šå¡«å…… RX2_Buffer */
+/** @brief UART2 ½ÓÊÕÖĞ¶Ï£ºÌî³ä RX2_Buffer */
 void UART2_ISR_Handler(void) interrupt UART2_VECTOR
 {
     if (S2CON & 0x01)                       /* RI2 */
     {
-        S2CON &= ~0x01;                     /* æ¸… RI2 */
+        S2CON &= ~0x01;                     /* Çå RI2 */
         RX2_Buffer[COM2.RX_Cnt] = S2BUF;
         if (COM2.RX_Cnt < COM_RX2_Lenth)
             COM2.RX_Cnt++;
         COM2.RX_TimeOut = TimeOutSet2;
     }
+}
+
+/** @brief Timer3 ÖĞ¶Ï£º1ms ÏµÍ³ĞÄÌø */
+void Timer3_ISR_Handler(void) interrupt TMR3_VECTOR
+{
+    g_tick++;
 }
