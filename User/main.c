@@ -35,6 +35,9 @@ void main()
     u8 re_buf=0;
     float init_pos;
     EAXSFR();
+    g_key_tick = 0;
+    g_statemachine_tick = 0;
+    g_anim_tick = 0;
     SysTick_Init();
     Debug_Init();
     OLED_Init();

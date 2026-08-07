@@ -13,7 +13,7 @@ typedef struct {
     u8  type;
 } SetupItem_t;
 
-static const SetupItem_t g_setup_menu[] = {
+static const SetupItem_t code g_setup_menu[] = {
     {"上限位角度",   "UpperLim",     SETUP_ITEM_NUM},
     {"下限位角度",   "LowerLim",     SETUP_ITEM_NUM},
     {"上缓行速度",   "UpSlowSpd",    SETUP_ITEM_NUM},
@@ -63,13 +63,15 @@ static void Setup_DrawList(void)
     g_hl_y      = (u8)(SETUP_LIST_Y + (g_menu_index % SETUP_PAGE_SIZE) * SETUP_ROW_H);
     g_hl_target = g_hl_y;
     OLED_ReverseArea(0, g_hl_y, 128, SETUP_ROW_H);   /* 反色 = 选中 */
-    OLED_UpdateArea(0, SETUP_LIST_Y, 128, (u8)(SETUP_PAGE_SIZE * SETUP_ROW_H));
+    OLED_UpdateArea(0, 0, 128, 64);   /* full refresh, include title row */
 }
 
 /* 进入 Setup */
 void Setup_Init(void)
 {
     g_menu_index = 0;
+    g_lang_cn    = 1;    /* default Chinese */
+    g_hl_active  = 0;    /* no animation */
     Setup_DrawList();
 }
 

@@ -35,6 +35,15 @@ const TransItem_t g_trans_table[] = {
     {STATE_LEARN,   EVENT_KEY_LOCK,      Learn_OnBack},
 };
 
+/* 进入函数表：下标 = 状态枚举值；0 = 无进入动作
+ * 必须放 code 区！函数指针数组放 xdata 一样会掉进"不初始化"的坑 */
+StateEntry_t code g_state_entry[] = {
+    0,        /* STATE_WORK    = 0 */
+    0,                 /* STATE_RUNNING = 1 */
+    Setup_Init,        /* STATE_SETUP   = 2 */
+    0,                 /* STATE_LEARN   = 3 */
+};
+
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
 
 /* ── 初始化 ── */
@@ -57,7 +66,12 @@ void SM_Run(void)
     {
         if (g_trans_table[i].cur_state == g_cur_state && g_trans_table[i].event == event)
         {
-            g_cur_state = g_trans_table[i].action();//C隐式写法 等价于g_cur_state = (*(g_trans_table[i].action))();   /* 显式版 */
+            AppState_t new_state = g_trans_table[i].action();//C隐式写法 等价于new_state = (*(g_trans_table[i].action))();   /* 显式版 */
+            if (new_state != g_cur_state)//状态改变
+            {
+                g_cur_state = new_state;
+                if (g_state_entry[g_cur_state]) g_state_entry[g_cur_state](); /* 进入新状态 */
+            }
             return;
         }
     }

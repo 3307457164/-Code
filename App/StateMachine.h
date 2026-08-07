@@ -30,6 +30,9 @@ typedef struct {
     AppState_t (*action)(void);    /* 返回新状态 */
 } TransItem_t;
 
+/* ── 状态进入函数类型 ── */
+typedef void (*StateEntry_t)(void);
+
 extern Queue_t event_queue;
 
 /* ── 引擎 ── */

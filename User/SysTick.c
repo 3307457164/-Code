@@ -14,6 +14,7 @@ void SysTick_Init(void)
 {
     TIM_InitTypeDef tim;
 
+    g_tick = 0;
     tim.TIM_Mode      = TIM_16BitAutoReload;
     tim.TIM_ClkSource = TIM_CLOCK_1T;
     tim.TIM_ClkOut    = DISABLE;
