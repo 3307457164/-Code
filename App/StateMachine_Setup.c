@@ -8,23 +8,29 @@
 #define SETUP_ITEM_LANG   1
 #define SETUP_ITEM_LEARN  2
 
+/* ---- 编辑子界面类型 ---- */
+#define SETUP_EDIT_NONE   0    /* 暂未实现 */
+#define SETUP_EDIT_ANGLE  1    /* 角度：点动 + 三角方向框 */
+#define SETUP_EDIT_SPEED  2    /* 速度：档位滚动选择 */
+
 /* ---- 菜单项 ---- */
 typedef struct {
     const char *name_cn;
     const char *name_en;
     u8  type;
+    u8  edit;
 } SetupItem_t;
 
 static const SetupItem_t code g_setup_menu[] = {
-    {"上限位角度",   "UpperLim",     SETUP_ITEM_NUM},
-    {"下限位角度",   "LowerLim",     SETUP_ITEM_NUM},
-    {"上缓行速度",   "UpSlowSpd",    SETUP_ITEM_NUM},
-    {"下缓行速度",   "DnSlowSpd",    SETUP_ITEM_NUM},
-    {"上缓行距离",   "UpSlowDist",   SETUP_ITEM_NUM},
-    {"下缓行距离",   "DnSlowDist",   SETUP_ITEM_NUM},
-    {"整体运行速度", "RunSpeed",     SETUP_ITEM_NUM},
-    {"语言切换",     "Language",     SETUP_ITEM_LANG},
-    {"遥控配对",     "RemotePair",  SETUP_ITEM_LEARN},
+    {"上限位角度",   "UpperLim",     SETUP_ITEM_NUM, SETUP_EDIT_ANGLE},
+    {"下限位角度",   "LowerLim",     SETUP_ITEM_NUM, SETUP_EDIT_ANGLE},
+    {"上缓行速度",   "UpSlowSpd",    SETUP_ITEM_NUM, SETUP_EDIT_NONE},
+    {"下缓行速度",   "DnSlowSpd",    SETUP_ITEM_NUM, SETUP_EDIT_NONE},
+    {"上缓行距离",   "UpSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_NONE},
+    {"下缓行距离",   "DnSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_NONE},
+    {"整体运行速度", "RunSpeed",     SETUP_ITEM_NUM, SETUP_EDIT_SPEED},
+    {"语言切换",     "Language",     SETUP_ITEM_LANG, SETUP_EDIT_NONE},
+    {"遥控配对",     "RemotePair",  SETUP_ITEM_LEARN, SETUP_EDIT_NONE},
 };
 
 #define SETUP_MENU_SIZE   (sizeof(g_setup_menu) / sizeof(g_setup_menu[0]))
@@ -66,6 +72,16 @@ static u8 g_frame_x   = FRAME_LEFT;    /* 框当前 X */
 static u8 g_frame_tg  = FRAME_LEFT;    /* 框目标 X */
 static u8 g_frame_act = 0;             /* 滑动动画中 */
 static u8 g_frame_oldx = FRAME_LEFT;    /* 上一帧框位置（局部擦除用） */
+/* ---- 速度编辑界面状态 ---- */
+static const u8 code g_spd_table[] = {10,20,30,40,50,60,70,80,90,100};
+#define SPD_MAX_INDEX  9
+static u8   g_spd_index  = 4;    /* 当前档位（默认 50Hz，TODO: 从 EEPROM 读） */
+static u8   g_spd_target = 4;    /* 滚动目标档位 */
+static u8   g_spd_off    = 0;    /* 滚动偏移 0~12 */
+static u8   g_spd_act    = 0;    /* 滚动动画中 */
+static int8 g_spd_dir   = 1;    /* 滚动方向：+1 上滚(档位+) -1 下滚(档位-) */
+static char g_spd_str[6];        /* 速度字符串 "50Hz" */
+static u8 xdata g_txt_bmp[80];   /* 40 列 x 2 页位图缓冲（最多 5 字符 8X16） */
 
 static const char *Setup_ItemName(u8 idx)
 {
@@ -131,6 +147,156 @@ static void Setup_MoveTo(u8 idx)
     g_hl_active = 1;                         /* 同页：启动滑动 */
 }
 
+/* ---- 速度转字符串："100Hz" 等 ---- */
+static void SpeedToStr(u8 v)
+{
+    u8 i = 0;
+
+    if (v >= 100)
+    {
+        g_spd_str[i++] = '1';                      /* 百位 */
+        v %= 100;
+        g_spd_str[i++] = (char)('0' + v / 10);     /* 十位（100 时为 0，不能省） */
+        v %= 10;
+    }
+    else if (v >= 10)
+    {
+        g_spd_str[i++] = (char)('0' + v / 10);     /* 十位 */
+        v %= 10;
+    }
+    g_spd_str[i++] = (char)('0' + v);              /* 个位 */
+    g_spd_str[i++] = 'H';
+    g_spd_str[i++] = 'z';
+    g_spd_str[i] = 0;
+}
+
+/* ---- 把字符串按 8X16 字模展开成 40x16 位图（不足 5 字符右补空）
+ *   inv=1 字模取反（黑字白底，做选中反色用） */
+static void TextToBmp(const char *str, u8 inv)
+{
+    u8 col, p, i, c;
+
+    for (col = 0; col < 5; col++)
+    {
+        c = (u8)str[col];
+        if (c == 0 || c < ' ' || c > '~') c = ' ';
+        for (p = 0; p < 2; p++)
+            for (i = 0; i < 8; i++)
+                g_txt_bmp[p * 40 + col * 8 + i] = inv ?
+                    (u8)~OLED_F8x16[c - ' '][i + p * 8] :
+                    OLED_F8x16[c - ' '][i + p * 8];
+    }
+}
+
+/* ---- 带垂直裁剪的画位图：行可能部分超出屏幕，只画 0~63 内像素 ----
+ *   滚动时行从屏幕边缘滑入/滑出不再"跳变割裂" */
+static void DrawTextClip(u8 x, int16 yy, u8 w, u8 h)
+{
+    int16 ty;
+    u8    i, j;
+
+    for (j = 0; j < h; j++)
+    {
+        ty = yy + j;
+        if (ty < 0 || ty > 63)
+            continue;
+        for (i = 0; i < w; i++)
+        {
+            if (g_txt_bmp[(j >> 3) * w + i] & (1 << (j & 7)))
+                OLED_DrawPoint(x + i, (u8)ty);
+        }
+    }
+}
+
+/* ---- 画速度选择界面（静态）：当前档居中(y24)反色选中，上下各一档 ---- */
+static void Speed_Draw(void)
+{
+    int8  r;
+    int16 yy;
+    u8    idx;
+
+    OLED_ClearArea(40, 8, 48, 56);
+
+    for (r = -1; r <= 1; r++)                 /* 静态 3 行 */
+    {
+        if ((int16)g_spd_index + r < 0 || (int16)g_spd_index + r > SPD_MAX_INDEX)
+            continue;
+        idx = (u8)(g_spd_index + r);
+        yy  = 24 + r * 16;
+        SpeedToStr(g_spd_table[idx]);
+        TextToBmp(g_spd_str, (r == 0) ? 1 : 0);   /* 当前行反色=选中 */
+        DrawTextClip(44, yy, 40, 16);
+    }
+    OLED_UpdateArea(40, 8, 48, 56);
+}
+
+/* ---- 滚动动画帧绘制：中间反色选中条固定不动，文字上下滚过它 ---- */
+static void Speed_DrawRoll(void)
+{
+    int16 yy;
+    u8    idx;
+
+    OLED_ClearArea(40, 8, 48, 56);
+
+    /* 1. 中间选中条固定：白底反色显示目标档位 */
+    SpeedToStr(g_spd_table[g_spd_target]);
+    TextToBmp(g_spd_str, 1);
+    DrawTextClip(44, 24, 40, 16);
+
+    /* 2. 旧当前档从中间滑出：上滚向上(y24->y8)，下滚向下(y24->y40) */
+    yy = 24 - (int16)g_spd_off * g_spd_dir;
+    if (yy + 16 > 8 && yy < 56)
+    {
+        SpeedToStr(g_spd_table[g_spd_index]);
+        TextToBmp(g_spd_str, 0);
+        DrawTextClip(44, yy, 40, 16);
+    }
+
+    /* 3. 目标档从对面滑入中间：上滚自下(y40->y24)，下滚自上(y8->y24) */
+    idx = g_spd_target;
+    yy  = 24 + (int16)(16 - g_spd_off) * g_spd_dir;
+    if (yy + 16 > 8 && yy < 56)
+    {
+        SpeedToStr(g_spd_table[idx]);
+        TextToBmp(g_spd_str, 0);
+        DrawTextClip(44, yy, 40, 16);
+    }
+
+    OLED_UpdateArea(40, 8, 48, 56);
+}
+
+/* ---- 启动滚动：dir=+1 档位+1(内容上滚) dir=-1 档位-1(内容下滚) ---- */
+static void Speed_RollTo(int8 dir)
+{
+    int8 t;
+
+    if (g_spd_act)
+        return;                        /* 滚动中忽略 */
+    t = (int8)(g_spd_index + dir);
+    if (t < 0 || t > SPD_MAX_INDEX)
+        return;                        /* 边界不动 */
+    g_spd_dir   = dir;                 /* 记滚动方向：上滚/下滚 */
+    g_spd_target = (u8)t;
+    g_spd_off    = 0;
+    g_spd_act    = 1;
+}
+
+/* ---- 滚动动画帧：8ms 一帧，每帧滚 4px，4 帧一档；反色条固定在中间 ---- */
+static void Speed_RollTick(void)
+{
+    g_spd_off = (u8)(g_spd_off + 4);
+
+    if (g_spd_off >= 16)
+    {
+        g_spd_off   = 0;
+        g_spd_index = g_spd_target;
+        g_spd_act   = 0;
+        Speed_Draw();                 /* 完成：转静态画面 */
+        return;
+    }
+    Speed_DrawRoll();
+}
+
 /* ---- 画编辑界面 ---- */
 static void Setup_DrawEdit(void)
 {
@@ -168,7 +334,7 @@ static void Setup_RefreshAngle(void)
     OLED_UpdateArea(80, 16, 24, 16);
 }
 
-/* ---- 编辑界面 8ms 心跳：保存提示计时 + 方向框滑动 + 角度刷新 ---- */
+/* ---- 编辑界面 8ms 心跳：保存提示 + 速度滚动 + 方向框滑动 + 角度刷新 ---- */
 static void Setup_EditTick(void)
 {
     if (g_save_show)
@@ -176,12 +342,23 @@ static void Setup_EditTick(void)
         if (++g_save_tick >= SETUP_SAVE_TICKS)
         {
             g_save_show = 0;
-            Setup_DrawEdit();
+            if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED)
+                Speed_Draw();          /* 回速度界面 */
+            else
+                Setup_DrawEdit();       /* 回角度界面 */
         }
         return;
     }
 
-    /* 方向框滑动：局部刷新，不读电机、不全屏刷 */
+    /* 速度界面：滚动动画 */
+    if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED)
+    {
+        if (g_spd_act)
+            Speed_RollTick();
+        return;
+    }
+
+    /* 角度界面：方向框滑动（局部刷新，不读电机、不全屏刷） */
     if (g_frame_act)
     {
         u8 x0, w;
@@ -262,26 +439,34 @@ void Setup_AnimTick(void)
     OLED_UpdateArea(0, y_top, 128, h);
 }
 
-/* 上键：菜单模式移高亮；编辑模式忽略（点动走 PRESS 事件） */
+/* 上键：菜单模式移高亮；编辑模式：速度项切档，角度项忽略（点动走 PRESS） */
 AppState_t Setup_OnKeyUp(void)
 {
     u8 idx;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
+    {
+        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED)
+            Speed_RollTo(1);           /* 档位 +1（向上滚） */
         return STATE_SETUP;
+    }
 
     idx = (g_menu_index == 0) ? (u8)(SETUP_MENU_SIZE - 1) : (u8)(g_menu_index - 1);
     Setup_MoveTo(idx);
     return STATE_SETUP;
 }
 
-/* 下键：同上 */
+/* 下键：菜单模式移高亮；编辑模式：速度项切档，角度项忽略 */
 AppState_t Setup_OnKeyDown(void)
 {
     u8 idx;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
+    {
+        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED)
+            Speed_RollTo(-1);          /* 档位 -1（向下滚） */
         return STATE_SETUP;
+    }
 
     idx = (u8)((g_menu_index + 1) % SETUP_MENU_SIZE);
     Setup_MoveTo(idx);
@@ -308,17 +493,34 @@ AppState_t Setup_OnConfirm(void)
         return STATE_SETUP;
     }
 
-    /* 数值项：进入编辑界面（先做上下限位角度，其它项界面以后细分） */
+    /* 数值项：按编辑类型分发（角度=点动编辑，速度=档位选择，其它暂不进入） */
     if (item->type == SETUP_ITEM_NUM)
     {
         g_edit_item  = g_menu_index;
-        g_setup_mode = SETUP_MODE_EDIT;
         g_save_show  = 0;
-        g_frame_x    = FRAME_LEFT;   /* 方向框复位：默认框住上 */
-        g_frame_tg   = FRAME_LEFT;
-        g_frame_act  = 0;
         Motor_Stop();
-        Setup_DrawEdit();
+
+        if (item->edit == SETUP_EDIT_ANGLE)
+        {
+            g_setup_mode = SETUP_MODE_EDIT;
+            g_frame_x    = FRAME_LEFT;   /* 方向框复位：默认框住上 */
+            g_frame_tg   = FRAME_LEFT;
+            g_frame_act  = 0;
+            Setup_DrawEdit();
+        }
+        else if (item->edit == SETUP_EDIT_SPEED)
+        {
+            g_setup_mode = SETUP_MODE_EDIT;
+            g_spd_index  = 4;            /* TODO: 从 EEPROM 读当前速度，默认 50Hz */
+            g_spd_target = 4;
+            g_spd_off    = 0;
+            g_spd_act    = 0;
+            g_spd_dir    = 1;
+            OLED_Clear();                        /* 清显存 */
+            OLED_UpdateArea(0, 0, 128, 64);      /* 全屏推送，屏幕立即清空 */
+            Speed_Draw();                       /* 静态画面（当前行反色） */
+        }
+        /* 其它项（edit == SETUP_EDIT_NONE）：暂不进入编辑 */
     }
     return STATE_SETUP;
 }
@@ -341,6 +543,8 @@ AppState_t Setup_JogUp(void)
 {
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
+        if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
+            return STATE_SETUP;    /* 速度项按下沿不点动 */
         Motor_Jog(1);              /* 正转（上） */
         if (g_frame_x != FRAME_LEFT)   /* 框滑到左：指示向上 */
         {
@@ -355,6 +559,8 @@ AppState_t Setup_JogDn(void)
 {
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
+        if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
+            return STATE_SETUP;    /* 速度项按下沿不点动 */
         Motor_Jog(2);              /* 反转（下） */
         if (g_frame_x != FRAME_RIGHT)  /* 框滑到右：指示向下 */
         {
@@ -368,7 +574,11 @@ AppState_t Setup_JogDn(void)
 AppState_t Setup_JogStop(void)
 {
     if (g_setup_mode == SETUP_MODE_EDIT)
+    {
+        if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
+            return STATE_SETUP;    /* 速度项松开不点动 */
         Motor_Jog(0);              /* 停（方向框保持不动） */
+    }
     return STATE_SETUP;
 }
 
@@ -379,7 +589,7 @@ AppState_t Setup_OnSaveLong(void)
         return STATE_SETUP;          /* 菜单模式长按确认：无操作 */
 
     Motor_Stop();
-    /* TODO: 把当前角度存 EEPROM，对应 g_edit_item 的上下限位 */
+    /* TODO: 角度项存当前角度，速度项存 g_spd_table[g_spd_index]，对应 g_edit_item */
 
     g_save_show = 1;
     g_save_tick = 0;
