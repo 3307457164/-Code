@@ -22,7 +22,7 @@ static const SetupItem_t code g_setup_menu[] = {
     {"下缓行距离",   "DnSlowDist",   SETUP_ITEM_NUM},
     {"整体运行速度", "RunSpeed",     SETUP_ITEM_NUM},
     {"语言切换",     "Language",     SETUP_ITEM_LANG},
-    {"遥控学习",     "RemoteLearn",  SETUP_ITEM_LEARN},
+    {"遥控配对",     "RemotePair",  SETUP_ITEM_LEARN},
 };
 
 #define SETUP_MENU_SIZE   (sizeof(g_setup_menu) / sizeof(g_setup_menu[0]))

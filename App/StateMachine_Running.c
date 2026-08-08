@@ -12,7 +12,21 @@
 #include "OLED.h"
 
 /* 运行模式：Work_OnKeyUp/Work_OnKeyDown 进入前设置 */
-u8 g_run_mode = RUN_MODE_OPEN;
+static u8 g_run_mode = RUN_MODE_OPEN;
+
+/* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
+AppState_t Running_StartOpen(void)
+{
+    g_run_mode = RUN_MODE_OPEN;
+    return STATE_RUNNING;
+}
+
+/* ---- 启动关门 ---- */
+AppState_t Running_StartClose(void)
+{
+    g_run_mode = RUN_MODE_CLOSE;
+    return STATE_RUNNING;
+}
 
 /* ---- 底部实时行（角度/速度） ---- */
 static void Running_DrawBottom(void)

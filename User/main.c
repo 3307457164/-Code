@@ -28,6 +28,7 @@ static AppEvent_t MapKeyToEvent(u8 key)
         case KEY_DOWN_SHORT: return EVENT_KEY_DOWN;
         case KEY_STOP_SHORT: return EVENT_KEY_STOP;
         case KEY_LOCK_SHORT: return EVENT_KEY_LOCK;
+        case KEY_LOCK_LONG:  return EVENT_LOCK_LONG;   
         default:             return EVENT_NONE;   /* KEY_LOCK_LONG 等暂无对应 */
     }
 }

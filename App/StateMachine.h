@@ -19,6 +19,7 @@ typedef enum {
     EVENT_KEY_DOWN,
     EVENT_KEY_STOP,
     EVENT_KEY_LOCK,
+    EVENT_LOCK_LONG,
     EVENT_PASSWORD_OK,
     EVENT_RUN_COMPLETE,
 } AppEvent_t;
@@ -38,5 +39,5 @@ extern Queue_t event_queue;
 /* ── 引擎 ── */
 void SM_Init(void);
 void SM_Run(void);
-
+AppState_t SM_GetState(void);   /* 读当前状态（供刷新函数判断用） */
 #endif

@@ -9,7 +9,7 @@
 #include "StateMachine_Running.h"
 #include "OLED.h"
 
-/* ---- 底部实时行 ---- */
+/* ---- 底部实时行（Work / Running 共用同一布局） ---- */
 static void Work_DrawBottom(void)
 {
     OLED_ShowString(0, 48, "角度:", OLED_8X16);
@@ -34,16 +34,23 @@ void Work_Entry(void)
     Work_DrawMain();
 }
 
-/* ---- 实时角度 ---- */
+/* ---- 实时角度刷新：接上编码器后由主循环自己调 ----
+ *   只在 Work/Running 态刷新，设置态/学习态自动忽略 */
 void Work_ShowAngle(float ang)
 {
+    if (SM_GetState() != STATE_WORK && SM_GetState() != STATE_RUNNING)
+        return;
+
     OLED_ShowFloatNum(40, 48, ang, 3, 1, OLED_6X8);
     OLED_UpdateArea(40, 48, 30, 8);
 }
 
-/* ---- 实时速度 ---- */
+/* ---- 实时速度刷新 ---- */
 void Work_ShowSpeed(u16 speed)
 {
+    if (SM_GetState() != STATE_WORK && SM_GetState() != STATE_RUNNING)
+        return;
+
     OLED_ShowNum(110, 48, speed, 3, OLED_6X8);
     OLED_UpdateArea(110, 48, 18, 8);
 }
@@ -51,20 +58,6 @@ void Work_ShowSpeed(u16 speed)
 /* 已无动画，保留空壳（main.c 还在调 Work_AnimTick，避免改 main.c） */
 void Work_AnimTick(void)
 {
-}
-
-/* 上键：进入 Running（开门） */
-AppState_t Work_OnKeyUp(void)
-{
-    g_run_mode = RUN_MODE_OPEN;
-    return STATE_RUNNING;
-}
-
-/* 下键：进入 Running（关门） */
-AppState_t Work_OnKeyDown(void)
-{
-    g_run_mode = RUN_MODE_CLOSE;
-    return STATE_RUNNING;
 }
 
 /* 主界面没在运行，停止键无操作 */
@@ -81,6 +74,12 @@ AppState_t Work_OnLock(void)
 }
 
 AppState_t Work_OnPwdOk(void)
+{
+    return STATE_SETUP;
+}
+
+/* 长按锁键：进入 Setup（引擎会自动调 Setup_Init 画第一屏，光标在第一项） */
+AppState_t Work_OnLockLong(void)
 {
     return STATE_SETUP;
 }

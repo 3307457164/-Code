@@ -13,5 +13,6 @@ AppState_t Work_OnKeyDown(void);
 AppState_t Work_OnStop(void);
 AppState_t Work_OnLock(void);
 AppState_t Work_OnPwdOk(void);
+AppState_t Work_OnLockLong(void);
 
 #endif

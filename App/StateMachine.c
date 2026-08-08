@@ -14,11 +14,12 @@ static AppState_t g_cur_state;
 /* ©¤©¤ ×ª»»±í ©¤©¤ */
 const TransItem_t code g_trans_table[] = {
     /* ©¤©¤©¤©¤ Work Ì¬ ©¤©¤©¤©¤ */
-    {STATE_WORK,    EVENT_KEY_UP,        Work_OnKeyUp},
-    {STATE_WORK,    EVENT_KEY_DOWN,      Work_OnKeyDown},
+    {STATE_WORK,    EVENT_KEY_UP,        Running_StartOpen},
+    {STATE_WORK,    EVENT_KEY_DOWN,      Running_StartClose},
     {STATE_WORK,    EVENT_KEY_STOP,      Work_OnStop},
     {STATE_WORK,    EVENT_KEY_LOCK,      Work_OnLock},
     {STATE_WORK,    EVENT_PASSWORD_OK,   Work_OnPwdOk},
+    {STATE_WORK,    EVENT_LOCK_LONG,     Work_OnLockLong},
 
     /* ©¤©¤©¤©¤ Running Ì¬ ©¤©¤©¤©¤ */
     {STATE_RUNNING, EVENT_KEY_STOP,      Running_OnStop},
@@ -31,6 +32,8 @@ const TransItem_t code g_trans_table[] = {
     {STATE_SETUP,   EVENT_KEY_LOCK,      Setup_OnBack},
 
     /* ©¤©¤©¤©¤ Learn Ì¬ ©¤©¤©¤©¤ */
+    {STATE_LEARN,   EVENT_KEY_UP,        Learn_OnKeyUp},
+    {STATE_LEARN,   EVENT_KEY_DOWN,      Learn_OnKeyDown},
     {STATE_LEARN,   EVENT_KEY_STOP,      Learn_OnConfirm},
     {STATE_LEARN,   EVENT_KEY_LOCK,      Learn_OnBack},
 };
@@ -41,7 +44,7 @@ StateEntry_t code g_state_entry[] = {
     Work_Entry,        /* STATE_WORK    = 0 */
     Running_Entry,     /* STATE_RUNNING = 1 */
     Setup_Init,        /* STATE_SETUP   = 2 */
-    0,                 /* STATE_LEARN   = 3 */
+    Learn_Init,                 /* STATE_LEARN   = 3 */
 };
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
