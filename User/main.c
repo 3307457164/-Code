@@ -15,6 +15,7 @@
 #include "SysTick.h"
 #include "StateMachine.h"
 #include "StateMachine_Setup.h"
+#include "StateMachine_Work.h"
 
 static u16 g_key_tick,g_statemachine_tick,g_anim_tick;
 
@@ -44,9 +45,8 @@ void main()
     Key_Init();
     Motor_Init();
     SM_Init();
-    Setup_Init();      /* 画菜单第一页 */
+    //Setup_Init();      /* 画菜单第一页 */
     EA = 1;
-    delay_ms(2000);
     printf("Init Succes\r\n");
     delay_ms(250);
     delay_ms(250);
@@ -83,6 +83,7 @@ void main()
         if (SysTick_Timeout(&g_anim_tick,TASK_ANIM_8MS))//8msOLED显示动画刷新 
         {
             Setup_AnimTick();
+            Work_AnimTick();            /* Work 锁动画 */
             printf("animtask\r\n");
         }
         if (SysTick_Timeout(&g_statemachine_tick,TASK_SM_5MS))//5ms状态机引擎

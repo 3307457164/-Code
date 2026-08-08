@@ -3,7 +3,16 @@
 
 #include "StateMachine.h"
 
-AppState_t Running_OnStop(void);
-AppState_t Running_OnComplete(void);
+/* ---- 运行子模式 ---- */
+#define RUN_MODE_OPEN   1   /* 开门：大上箭头 + 运行 */
+#define RUN_MODE_CLOSE  2   /* 关门：大下箭头 + 运行 */
+#define RUN_MODE_STOP   3   /* 停止：大正方形 + 暂停三角，无标题 */
+
+extern u8 g_run_mode;   /* 定义在 StateMachine_Running.c */
+
+void Running_Entry(void);            /* 进入 Running：按模式画界面 */
+
+AppState_t Running_OnStop(void);     /* 停止：切停止界面（不切回主界面） */
+AppState_t Running_OnComplete(void); /* 电机到位：回主界面 */
 
 #endif

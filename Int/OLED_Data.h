@@ -23,4 +23,12 @@ extern u8 code OLED_F6x8[][6];
 extern ChineseCell_t code OLED_CF16x16[];
 
 extern u8 code LockIcon[];
+extern u8 code GearIcon[];
+extern u8 code RollerDoorIcon[];
+extern u8 code LockClosed[];
+extern u8 code LockOpen[];
+extern u8 code RunIcon[];
+extern u8 code StopIcon[];
+extern u8 code ArrowUpIcon[];
+extern u8 code ArrowDownIcon[];
 #endif

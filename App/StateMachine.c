@@ -12,7 +12,7 @@ static AppEvent_t event_buf[EVENT_QUEUE_SIZE];
 static AppState_t g_cur_state;
 
 /* ── 转换表 ── */
-const TransItem_t g_trans_table[] = {
+const TransItem_t code g_trans_table[] = {
     /* ──── Work 态 ──── */
     {STATE_WORK,    EVENT_KEY_UP,        Work_OnKeyUp},
     {STATE_WORK,    EVENT_KEY_DOWN,      Work_OnKeyDown},
@@ -38,19 +38,27 @@ const TransItem_t g_trans_table[] = {
 /* 进入函数表：下标 = 状态枚举值；0 = 无进入动作
  * 必须放 code 区！函数指针数组放 xdata 一样会掉进"不初始化"的坑 */
 StateEntry_t code g_state_entry[] = {
-    0,        /* STATE_WORK    = 0 */
-    0,                 /* STATE_RUNNING = 1 */
+    Work_Entry,        /* STATE_WORK    = 0 */
+    Running_Entry,     /* STATE_RUNNING = 1 */
     Setup_Init,        /* STATE_SETUP   = 2 */
     0,                 /* STATE_LEARN   = 3 */
 };
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
 
+/* 进入指定状态：统一触发进入动作（新状态必须非空） */
+static void SM_EnterState(AppState_t state)
+{
+    if (g_state_entry[state])
+        g_state_entry[state]();
+}
+
 /* ── 初始化 ── */
 void SM_Init(void)
 {
-    g_cur_state = STATE_SETUP;
     Queue_Init(&event_queue,(u8*)event_buf,EVENT_QUEUE_SIZE);
+    g_cur_state = STATE_WORK;
+    SM_EnterState(g_cur_state);
 }
 
 /* ── 调度引擎 ── */
@@ -70,7 +78,7 @@ void SM_Run(void)
             if (new_state != g_cur_state)//状态改变
             {
                 g_cur_state = new_state;
-                if (g_state_entry[g_cur_state]) g_state_entry[g_cur_state](); /* 进入新状态 */
+                SM_EnterState(g_cur_state);
             }
             return;
         }

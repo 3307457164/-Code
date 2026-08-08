@@ -49,7 +49,8 @@ static void Setup_DrawList(void)
     u8 i, idx, y;
 
     OLED_Clear();
-    OLED_ShowString(0, 0, "  Setup  ", OLED_8X16);
+    OLED_ShowImage(0, 0, 16, 16, GearIcon);            /* left: gear icon */
+    OLED_ShowString(96, 0, "…Ë÷√", OLED_8X16);  /* right: setting */
 
     for (i = 0; i < SETUP_PAGE_SIZE; i++)
     {

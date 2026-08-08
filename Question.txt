@@ -1,0 +1,1 @@
+const只读表如果不加code那么表会落在XDATA(XRAM) 上电不会按照你代码里的一样赋初始值，要加code关键字放入flash
