@@ -4,9 +4,12 @@
  *          四个按键低电平有效，松开触发短按。
  *          长按和双键组合到达阈值立即触发，不等待松开。
  *          按住不重复触发。双键中途松开不产生任何事件。
+ *          事件全部进 Com 层队列，按下一个键依次产生：
+ *          PRESS(按下沿) -> SHORT(松开无长按) -> RELEASE(松开沿)
  */
 
 #include "key.h"
+#include "Queue.h"
 
 /* ═══════ 单键内部状态 ═══════ */
 typedef struct {
@@ -20,11 +23,19 @@ typedef struct {
 } KeySlot;
 
 static KeySlot g_key[4];
-static u8      g_event;
-static u16     g_dual_up_stop;
-static u16     g_dual_dn_stop;
-static u8      g_dual_up_done;   /* 上+停已触发 */
-static u8      g_dual_dn_done;   /* 下+停已触发 */
+static Queue_t g_key_q;            /* 按键事件队列 */
+static u8      g_key_evt_buf[8];   /* 队列缓冲（8 个事件） */
+static u16     g_dual_up_return;
+static u16     g_dual_dn_return;
+static u8      g_dual_up_done;   /* 上+返回已触发 */
+static u8      g_dual_dn_done;   /* 下+返回已触发 */
+
+/* 事件入队（队列满自动丢最老，不阻塞） */
+static void Key_Push(u8 ev)
+{
+    EnQueue(&g_key_q, ev);
+}
+
 /**
  * @brief 按键初始化
  */
@@ -41,16 +52,16 @@ void Key_Init(void)
     /* 内部上拉（按键接地，空闲时高电平） */
     P2_PULL_UP_ENABLE(KEY_ALL_MASK);
 
-    g_event = KEY_NONE;
-    g_dual_up_stop = 0;
-    g_dual_dn_stop = 0;
+    Queue_Init(&g_key_q, g_key_evt_buf, sizeof(g_key_evt_buf));
+    g_dual_up_return = 0;
+    g_dual_dn_return = 0;
     g_dual_up_done = 0;
     g_dual_dn_done = 0;
 
     g_key[0].pin = KEY_UP_PIN;
     g_key[1].pin = KEY_DOWN_PIN;
-    g_key[2].pin = KEY_STOP_PIN;
-    g_key[3].pin = KEY_LOCK_PIN;
+    g_key[2].pin = KEY_RETURN_PIN;
+    g_key[3].pin = KEY_CONFIRM_PIN;
 
     for (i = 0; i < 4; i++) {
         g_key[i].debounce   = 0;
@@ -70,7 +81,7 @@ void Key_Scan_10ms(void)
     u8 i;
     u8 raw = KEY_PORT & KEY_ALL_MASK;
     //u8 raw = P2 & KEY_ALL_MASK;
-    u8 up_pressed, dn_pressed, st_pressed;
+    u8 up_pressed, dn_pressed, ret_pressed;
 
     /* ── 逐键消抖 ── */
     for (i = 0; i < 4; i++) {
@@ -94,81 +105,99 @@ void Key_Scan_10ms(void)
         }
     }
 
-    /* ── 双键组合：上 + 停止 ── */
+    /* ── 双键组合：上 + 返回 ── */
     up_pressed  = g_key[0].stable;
-    st_pressed  = g_key[2].stable;
+    ret_pressed = g_key[2].stable;
 
-    if (up_pressed && st_pressed && !g_dual_up_done) {
-        g_dual_up_stop++;
-        if (g_dual_up_stop >= KEY_DOUBLE_15S) {
-            g_dual_up_stop = 0;
+    if (up_pressed && ret_pressed && !g_dual_up_done) {
+        g_dual_up_return++;
+        if (g_dual_up_return >= KEY_DOUBLE_15S) {
+            g_dual_up_return = 0;
             g_dual_up_done = 1;
             g_key[0].long_done = 1;
             g_key[2].long_done = 1;
-            g_event = KEY_UP_STOP_LONG;
+            Key_Push(KEY_UP_RETURN_LONG);
             return;
         }
-    } else if (!up_pressed || !st_pressed) {
-        if (g_dual_up_stop > 0) {
+    } else if (!up_pressed || !ret_pressed) {
+        if (g_dual_up_return > 0) {
             g_key[0].suppress = 1;
             g_key[2].suppress = 1;
         }
-        g_dual_up_stop = 0;
+        g_dual_up_return = 0;
         g_dual_up_done = 0;
     }
 
-    /* ── 双键组合：下 + 停止（同理）── */
+    /* ── 双键组合：下 + 返回（同理）── */
     dn_pressed = g_key[1].stable;
-    if (dn_pressed && st_pressed && !g_dual_dn_done) {
-        g_dual_dn_stop++;
-        if (g_dual_dn_stop >= KEY_DOUBLE_15S) {
-            g_dual_dn_stop = 0;
+    if (dn_pressed && ret_pressed && !g_dual_dn_done) {
+        g_dual_dn_return++;
+        if (g_dual_dn_return >= KEY_DOUBLE_15S) {
+            g_dual_dn_return = 0;
             g_dual_dn_done = 1;
             g_key[1].long_done = 1;
             g_key[2].long_done = 1;
-            g_event = KEY_DN_STOP_LONG;
+            Key_Push(KEY_DN_RETURN_LONG);
             return;
         }
-    } else if (!dn_pressed || !st_pressed) {
-        if (g_dual_dn_stop > 0) {
+    } else if (!dn_pressed || !ret_pressed) {
+        if (g_dual_dn_return > 0) {
             g_key[1].suppress = 1;
             g_key[2].suppress = 1;
         }
-        g_dual_dn_stop = 0;
+        g_dual_dn_return = 0;
         g_dual_dn_done = 0;
     }
 
-    /* ── 锁键 30s 长按 ── */
+    /* ── 确认键长按 ── */
     if (g_key[3].stable && g_key[3].tick >= KEY_LONG_30S
         && !g_key[3].long_done) {
         g_key[3].long_done = 1;
-        g_event = KEY_LOCK_LONG;
+        Key_Push(KEY_CONFIRM_LONG);
     }
 
-    /* ── 短按：下降沿（松开瞬间）+ 未被抑制 ── */
-    for (i = 0; i < 4; i++) {
-        if (g_key[i].last && !g_key[i].stable) {
-            if (g_key[i].suppress) {
+    /* ── 沿检测：按下发 PRESS，松开发 SHORT + RELEASE ── */
+    for (i = 0; i < 4; i++)
+    {
+        if (!g_key[i].last && g_key[i].stable)          /* 按下沿 */
+        {
+            if (i == 0)      Key_Push(KEY_UP_PRESS);
+            else if (i == 1) Key_Push(KEY_DOWN_PRESS);
+            else if (i == 2) Key_Push(KEY_RETURN_PRESS);
+            else if (i == 3) Key_Push(KEY_CONFIRM_PRESS);
+        }
+        else if (g_key[i].last && !g_key[i].stable)     /* 松开沿 */
+        {
+            if (g_key[i].suppress)
+            {
                 g_key[i].suppress = 0;
-            } else if (!g_key[i].long_done) {
-                if (i == 0)      g_event = KEY_UP_SHORT;
-                else if (i == 1) g_event = KEY_DOWN_SHORT;
-                else if (i == 2) g_event = KEY_STOP_SHORT;
-                else if (i == 3) g_event = KEY_LOCK_SHORT;
             }
+            else if (!g_key[i].long_done)
+            {
+                if (i == 0)      Key_Push(KEY_UP_SHORT);
+                else if (i == 1) Key_Push(KEY_DOWN_SHORT);
+                else if (i == 2) Key_Push(KEY_RETURN_SHORT);
+                else if (i == 3) Key_Push(KEY_CONFIRM_SHORT);
+            }
+            if (i == 0)      Key_Push(KEY_UP_RELEASE);
+            else if (i == 1) Key_Push(KEY_DOWN_RELEASE);
+            else if (i == 2) Key_Push(KEY_RETURN_RELEASE);
+            else if (i == 3) Key_Push(KEY_CONFIRM_RELEASE);
         }
         g_key[i].last = g_key[i].stable;
     }
 }
 
 /**
- * @brief 取走一个按键事件，取后清零
+ * @brief 取走一个按键事件，取后自动出队
  * @return 按键事件枚举值，无事件返回 KEY_NONE
  */
 u8 Key_GetEvent(void)
 {
-    u8 ev = g_event;
-    g_event = KEY_NONE;
+    u8 ev;
+
+    if (!Dequeue(&g_key_q, &ev))
+        return KEY_NONE;
     return ev;
 }
 
@@ -178,9 +207,11 @@ u8 Key_GetEvent(void)
 void Key_ClearAll(void)
 {
     u8 i;
-    g_event = KEY_NONE;
-    g_dual_up_stop = 0;
-    g_dual_dn_stop = 0;
+    u8 tmp;
+
+    while (Dequeue(&g_key_q, &tmp));      /* 清空按键事件队列 */
+    g_dual_up_return = 0;
+    g_dual_dn_return = 0;
     g_dual_up_done = 0;
     g_dual_dn_done = 0;
     for (i = 0; i < 4; i++) {

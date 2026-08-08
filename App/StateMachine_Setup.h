@@ -11,5 +11,9 @@ AppState_t Setup_OnKeyUp(void);
 AppState_t Setup_OnKeyDown(void);
 AppState_t Setup_OnConfirm(void);
 AppState_t Setup_OnBack(void);
+AppState_t Setup_OnSaveLong(void);   /* 编辑界面长按确认：保存 */
+AppState_t Setup_JogUp(void);        /* 点动：上键按下沿 */
+AppState_t Setup_JogDn(void);        /* 点动：下键按下沿 */
+AppState_t Setup_JogStop(void);      /* 点动：松开停 */
 
 #endif

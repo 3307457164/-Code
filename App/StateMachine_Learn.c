@@ -20,9 +20,9 @@ static void Learn_DrawList(void)
 {
     OLED_Clear();
     OLED_ShowImage(0, 0, 16, 16, RemoteIcon);        /* 左上：遥控器 */
-    OLED_ShowString(96, 0, "配对", OLED_8X16);       /* 右上：配对 */
-    OLED_ShowString(16, 16, "开始配对", OLED_8X16);
-    OLED_ShowString(16, 32, "配对列表", OLED_8X16);
+    OLED_ShowString(96, 0, (char *)(g_lang_cn ? "配对" : "Pair"), OLED_8X16);       /* 右上：配对 */
+    OLED_ShowString(16, 16, (char *)(g_lang_cn ? "开始配对" : "StartPair"), OLED_8X16);
+    OLED_ShowString(16, 32, (char *)(g_lang_cn ? "配对列表" : "PairList"), OLED_8X16);
 
     g_hl_y      = (u8)(LEARN_LIST_Y + g_learn_index * LEARN_ROW_H);
     g_hl_target = g_hl_y;
@@ -92,7 +92,7 @@ AppState_t Learn_OnKeyDown(void)
     return STATE_LEARN;
 }
 
-/* 确认键（Stop）：按选中项分发 */
+/* 确认键（Confirm）：按选中项分发 */
 AppState_t Learn_OnConfirm(void)
 {
     if (g_learn_index == LEARN_ITEM_START)
@@ -106,7 +106,7 @@ AppState_t Learn_OnConfirm(void)
     return STATE_LEARN;
 }
 
-/* 返回键（Lock）：回 Setup */
+/* 返回键（Return）：回 Setup */
 AppState_t Learn_OnBack(void)
 {
     return STATE_SETUP;

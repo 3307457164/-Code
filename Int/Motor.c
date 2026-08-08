@@ -7,6 +7,7 @@
  *          - CRC8: 多项式 0x31，初值 0xFF，左移
  *          - 多字节数据: float32 小端序（低字节在前）
  *          - 让电机转的命令序列: 模式 7(默认) + 写 0x04 速度 + 写 0x0C 目标(速度+位置)，目标连发两次
+ *          - 写命令不回包等待，发完即成功；读命令才等应答
  */
 
 #include "Motor.h"
@@ -69,6 +70,7 @@ static void Motor_FloatToLittle(u8 *p, float f)
  * @param len   帧长度（字节）
  * @param resp  应答数据缓冲区（仅数据部分，不含长度字节和 CRC）
  * @return 应答数据长度（字节），0 表示超时或 CRC 错误
+ * @note  只用于读命令；写命令走 Motor_WriteReg 不等待应答
  */
 static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
 {
@@ -76,14 +78,14 @@ static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
     u16 timeout;
     u8 rx_len;
 
-    COM2.RX_Cnt = 0;
+    COM2.RX_Cnt = 0;                       /* 清接收计数，从头收 */
 
     /* 发送帧 + CRC */
     crc = Motor_CRC8(frame, len);
     for (i = 0; i < len; i++)
     {
         S2BUF = frame[i];
-        while (!(S2CON & 0x02));
+        while (!(S2CON & 0x02));           /* 等发送缓冲空 */
         S2CON &= ~0x02;
     }
     S2BUF = crc;
@@ -98,11 +100,11 @@ static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
         if (++timeout > MOTOR_RESP_TIMEOUT)
         {
             COM2.RX_Cnt = 0;
-            return 0;
+            return 0;                      /* 超时：无应答 */
         }
     }
 
-    rx_len = RX2_Buffer[0];
+    rx_len = RX2_Buffer[0];                /* 应答数据长度 */
 
     /* 等剩余字节：rx_len 数据 + 1 CRC */
     timeout = 0;
@@ -121,7 +123,7 @@ static u8 Motor_SendFrame(u8 *frame, u8 len, u8 *resp)
     if (rx_crc != RX2_Buffer[rx_len + 1])
     {
         COM2.RX_Cnt = 0;
-        return 0;
+        return 0;                          /* CRC 错误 */
     }
 
     /* 拷贝数据（跳过长度字节） */
@@ -147,11 +149,11 @@ void Motor_Init(void)
 
     UART_Configuration(UART2, &com);
 
-    /* ★ 1. P1.1 配成推挽输出（STC8H 复位后 P1 默认高阻！） */
+    /* 1. P1.1 配成推挽输出（STC8H 复位后 P1 默认高阻！） */
     P1M1 &= ~0x02;
     P1M0 |=  0x02;
 
-    /* ★ 2. 强制 8 位模式（STC8G 库漏清了 SM1_2） */
+    /* 2. 强制 8 位模式（STC8G 库漏清了 SM1_2） */
     S2CON &= ~0xC0;     /* 清 SM0_2 + SM1_2，保留 REN_2 接收使能 */
 
     /* 3. UART2 引脚映射 P1.0/P1.1 */
@@ -163,27 +165,27 @@ void Motor_Init(void)
 
 /**
  * @brief 清空 UART2 接收残留，防止上一次写应答污染本次命令
+ * @note  只读命令前调用；等 VFD 把上次应答发完再清
  */
 static void Motor_DrainRx(void)
 {
-    delay_ms(50);              /* 等 VFD 把应答发完（9600bps 最长 ~23ms） */
+    delay_ms(30);              /* 等 VFD 把应答发完（9600bps 最长 ~23ms） */
     COM2.RX_Cnt = 0;           /* 丢弃残留字节 */
 }
 
 /**
- * @brief 写变频器寄存器
+ * @brief 写变频器寄存器（无延时版）
  * @param reg 寄存器地址
  * @param len 数据长度（字节）
  * @param dat 待写入数据缓冲区
- * @return 1 表示已发出（VFD 不回包等待，发完即成功，用读回验证）
- * @note  VFD 对写命令有 2 字节应答 [len][crc]，必须清掉，否则污染下次读
+ * @return 1 表示已发出（VFD 不回包等待，发完即成功）
+ * @note  写命令不回包等待：发完即成功，不再 DrainRx（省 30ms/次）；
+ *        上次写应答由下一次读命令前的 DrainRx 清掉
  */
 u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
 {
     u8 frame[16];
     u8 i, crc;
-
-    Motor_DrainRx();
 
     frame[0] = VFD_ADDR_WRITE;
     frame[1] = reg;
@@ -202,15 +204,16 @@ u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
     while (!(S2CON & 0x02));
     S2CON &= ~0x02;
 
-    return 1;   /* 发完即成功；下一次命令前的 DrainRx 会吃掉应答 */
+    return 1;   /* 发完即成功；下一次读命令前的 DrainRx 会吃掉应答 */
 }
 
 /**
- * @brief 读变频器寄存器
+ * @brief 读变频器寄存器（含超时和 CRC 校验）
  * @param reg 寄存器地址
  * @param len 期望读取长度（字节）
  * @param dat 输出数据缓冲区
  * @return 实际读到的数据长度（字节），0 表示超时或 CRC 错误
+ * @note  读之前先 DrainRx 清掉上一次写的应答残留
  */
 u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
 {
@@ -227,7 +230,7 @@ u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
     if (rlen == 0)
         return 0;
 
-    /* ★ 最多拷贝调用方请求的长度，防止 VFD 返回整块数据时越界 */
+    /* 最多拷贝调用方请求的长度，防止 VFD 返回整块数据时越界 */
     if (rlen > len)
         rlen = len;
 
@@ -247,7 +250,7 @@ void Motor_SetMode(u8 mode)
 }
 
 /**
- * @brief 停机
+ * @brief 停机（无延时版）
  * @note  模式 0 在本 VFD 上不可靠；外包固件停机 = 写 0x04 速度 0 + 0x0C 目标速度 0，连发两次
  */
 void Motor_Stop(void)
@@ -255,12 +258,39 @@ void Motor_Stop(void)
     u8 z[8] = {0,0,0,0,0,0,0,0};
 
     Motor_WriteReg(REG_SPEED_CMD, 4, z);   /* 0x04 速度=0 */
-    delay_ms(100);
     Motor_WriteReg(REG_TARGET, 8, z);      /* 0x0C 目标(速度0+位置0) */
-    delay_ms(100);
     Motor_WriteReg(REG_TARGET, 8, z);      /* 连发两次 */
-    delay_ms(100);
     Motor_SetMode(MODE_VF_MANUAL);         /* 停在模式7待机 */
+}
+
+/**
+ * @brief 点动：持续正转/反转/停（无延时，编辑界面长按点动用）
+ * @param dir MOTOR_JOG_STOP=停 / MOTOR_JOG_UP=正转 / MOTOR_JOG_DN=反转
+ * @note  命令序列与 Motor_RunToPos 相同（模式7 + 0x04速度 + 0x0C目标），
+ *        去掉 100ms 延时，点动响应快、不卡主循环。
+ *        点动速度默认 10Hz，方向正负上机实测后调整。
+ */
+void Motor_Jog(u8 dir)
+{
+    u8 buf[8];
+    float spd;
+
+    if (dir == MOTOR_JOG_UP)
+        spd = 10.0f;
+    else if (dir == MOTOR_JOG_DN)
+        spd = -10.0f;
+    else
+        spd = 0.0f;
+
+    Motor_SetMode(MODE_VF_MANUAL);
+
+    Motor_FloatToLittle(buf + 0, spd);
+    Motor_WriteReg(REG_SPEED_CMD, 4, buf);
+
+    Motor_FloatToLittle(buf + 0, spd);
+    Motor_FloatToLittle(buf + 4, 0.0f);
+    Motor_WriteReg(REG_TARGET, 8, buf);
+    Motor_WriteReg(REG_TARGET, 8, buf);
 }
 
 /**
@@ -299,12 +329,12 @@ u8 Motor_RunToPos(float speed_hz, float pos_deg)
 
 /**
  * @brief 读取当前位置（外包固件同款读法）
+ * @param pos 输出当前位置（度）
  * @return 1:获取成功 0:失败
  * @note  外包固件唯一读 = C4 20 16（0x20 读 22 字节），
  *        位置 = 块内第 17~20 字节（data[16..19]）小端 float。
  *        0x1C 不是速度/位置寄存器，勿用。
  */
-
 u8 Motor_GetPosition(float *pos)
 {
     u8 buf[22];

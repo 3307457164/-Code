@@ -14,9 +14,9 @@
 #define KEY_PORT       P2 //GPIO_P2
 #define KEY_UP_PIN     GPIO_Pin_7    /* P2.7 */
 #define KEY_DOWN_PIN   GPIO_Pin_6    /* P2.6 */
-#define KEY_STOP_PIN   GPIO_Pin_5    /* P2.5 */
-#define KEY_LOCK_PIN   GPIO_Pin_4    /* P2.4 */
-#define KEY_ALL_MASK   (KEY_UP_PIN | KEY_DOWN_PIN | KEY_STOP_PIN | KEY_LOCK_PIN)
+#define KEY_RETURN_PIN   GPIO_Pin_5    /* P2.5 */
+#define KEY_CONFIRM_PIN   GPIO_Pin_4    /* P2.4 */
+#define KEY_ALL_MASK   (KEY_UP_PIN | KEY_DOWN_PIN | KEY_RETURN_PIN | KEY_CONFIRM_PIN)
 
 /* ═══════ 消抖参数（10ms 为单位） ═══════ */
 #define KEY_DEBOUNCE_TICK  3
@@ -28,11 +28,19 @@ typedef enum {
     KEY_NONE          = 0,
     KEY_UP_SHORT      = 1,
     KEY_DOWN_SHORT    = 2,
-    KEY_STOP_SHORT    = 3,
-    KEY_LOCK_SHORT    = 4,
-    KEY_LOCK_LONG     = 5,
-    KEY_UP_STOP_LONG  = 6,
-    KEY_DN_STOP_LONG  = 7,
+    KEY_RETURN_SHORT  = 3,
+    KEY_CONFIRM_SHORT = 4,
+    KEY_CONFIRM_LONG  = 5,
+    KEY_UP_RETURN_LONG  = 6,
+    KEY_DN_RETURN_LONG  = 7,
+    KEY_UP_PRESS      = 8,      /* 按下沿 */
+    KEY_DOWN_PRESS    = 9,
+    KEY_RETURN_PRESS  = 10,
+    KEY_CONFIRM_PRESS = 11,
+    KEY_UP_RELEASE    = 12,     /* 松开沿 */
+    KEY_DOWN_RELEASE  = 13,
+    KEY_RETURN_RELEASE= 14,
+    KEY_CONFIRM_RELEASE=15,
 } KeyEvent;
 
 /**
@@ -47,7 +55,7 @@ void Key_Scan_10ms(void);
 
 /**
  * @brief 主循环取走一个按键事件
- * @return 按键事件枚举值，取后自动清零
+ * @return 按键事件枚举值，无事件返回 KEY_NONE
  */
 u8 Key_GetEvent(void);
 

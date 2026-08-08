@@ -30,4 +30,6 @@ extern u8 code StopIcon[];
 extern u8 code ArrowUpIcon[];
 extern u8 code ArrowDownIcon[];
 extern u8 code RemoteIcon[];
+extern u8 code SetupArrowUpIcon[];
+extern u8 code SetupArrowDnIcon[];
 #endif

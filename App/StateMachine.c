@@ -14,28 +14,33 @@ static AppState_t g_cur_state;
 /* ── 转换表 ── */
 const TransItem_t code g_trans_table[] = {
     /* ──── Work 态 ──── */
-    {STATE_WORK,    EVENT_KEY_UP,        Running_StartOpen},
-    {STATE_WORK,    EVENT_KEY_DOWN,      Running_StartClose},
-    {STATE_WORK,    EVENT_KEY_STOP,      Work_OnStop},
-    {STATE_WORK,    EVENT_KEY_LOCK,      Work_OnLock},
-    {STATE_WORK,    EVENT_PASSWORD_OK,   Work_OnPwdOk},
-    {STATE_WORK,    EVENT_LOCK_LONG,     Work_OnLockLong},
+    {STATE_WORK,    EVENT_KEY_UP,           Running_StartOpen},
+    {STATE_WORK,    EVENT_KEY_DOWN,         Running_StartClose},
+    {STATE_WORK,    EVENT_KEY_RETURN,       Work_OnReturn},
+    {STATE_WORK,    EVENT_KEY_CONFIRM,      Work_OnConfirm},
+    {STATE_WORK,    EVENT_PASSWORD_OK,      Work_OnPwdOk},
+    {STATE_WORK,    EVENT_CONFIRM_LONG,     Work_OnConfirmLong},
 
     /* ──── Running 态 ──── */
-    {STATE_RUNNING, EVENT_KEY_STOP,      Running_OnStop},
-    {STATE_RUNNING, EVENT_RUN_COMPLETE,  Running_OnComplete},
+    {STATE_RUNNING, EVENT_KEY_RETURN,       Running_OnReturn},
+    {STATE_RUNNING, EVENT_RUN_COMPLETE,     Running_OnComplete},
 
     /* ──── Setup 态 ──── */
-    {STATE_SETUP,   EVENT_KEY_UP,        Setup_OnKeyUp},
-    {STATE_SETUP,   EVENT_KEY_DOWN,      Setup_OnKeyDown},
-    {STATE_SETUP,   EVENT_KEY_STOP,      Setup_OnConfirm},
-    {STATE_SETUP,   EVENT_KEY_LOCK,      Setup_OnBack},
+    {STATE_SETUP,   EVENT_KEY_UP,           Setup_OnKeyUp},
+    {STATE_SETUP,   EVENT_KEY_DOWN,         Setup_OnKeyDown},
+    {STATE_SETUP,   EVENT_KEY_CONFIRM,      Setup_OnConfirm},
+    {STATE_SETUP,   EVENT_KEY_RETURN,       Setup_OnBack},
+    {STATE_SETUP,   EVENT_CONFIRM_LONG,     Setup_OnSaveLong},
+    {STATE_SETUP,   EVENT_KEY_UP_PRESS,     Setup_JogUp},
+    {STATE_SETUP,   EVENT_KEY_DOWN_PRESS,   Setup_JogDn},
+    {STATE_SETUP,   EVENT_KEY_UP_RELEASE,   Setup_JogStop},
+    {STATE_SETUP,   EVENT_KEY_DOWN_RELEASE, Setup_JogStop},
 
     /* ──── Learn 态 ──── */
-    {STATE_LEARN,   EVENT_KEY_UP,        Learn_OnKeyUp},
-    {STATE_LEARN,   EVENT_KEY_DOWN,      Learn_OnKeyDown},
-    {STATE_LEARN,   EVENT_KEY_STOP,      Learn_OnConfirm},
-    {STATE_LEARN,   EVENT_KEY_LOCK,      Learn_OnBack},
+    {STATE_LEARN,   EVENT_KEY_UP,           Learn_OnKeyUp},
+    {STATE_LEARN,   EVENT_KEY_DOWN,         Learn_OnKeyDown},
+    {STATE_LEARN,   EVENT_KEY_CONFIRM,      Learn_OnConfirm},
+    {STATE_LEARN,   EVENT_KEY_RETURN,       Learn_OnBack},
 };
 
 /* 进入函数表：下标 = 状态枚举值；0 = 无进入动作
@@ -57,6 +62,11 @@ static void SM_EnterState(AppState_t state)
 }
 
 /* ── 初始化 ── */
+/* ── 读当前状态（供 Work/Running 实时刷新函数判断用） ── */
+AppState_t SM_GetState(void)
+{
+    return g_cur_state;
+}
 void SM_Init(void)
 {
     Queue_Init(&event_queue,(u8*)event_buf,EVENT_QUEUE_SIZE);

@@ -1,6 +1,6 @@
 /**
  * @file    Wl531.h
- * @brief   WL531 æ— çº¿è§£ç æ¨¡å— - å¤´æ–‡ä»¶
+ * @brief   WL531 ÎŞÏß½âÂëÄ£¿é - Í·ÎÄ¼ş
  */
 
 #ifndef __WL531_H
@@ -12,20 +12,20 @@
 #include "STC8G_H_NVIC.h"
 #include "STC8G_H_Timer.h"
 
-/* ---- å¼•è„šå®šä¹‰ ---- */
+/* ---- Òı½Å¶¨Òå ---- */
 #define WL531_INT_PORT      GPIO_P3
 #define WL531_INT_PIN        GPIO_Pin_2
 #define WL531_LEVEL_PORT     GPIO_P3
 #define WL531_LEVEL_PIN      GPIO_Pin_3
 
-/* ---- è§£ç å‚æ•°ï¼ˆ1T / 24MHz, 50us/tickï¼‰ ---- */
+/* ---- ½âÂë²ÎÊı£¨1T / 24MHz, 50us/tick£© ---- */
 #define WL531_SYNC_MIN_US    4000
 #define WL531_SYNC_MAX_US    12000
 #define WL531_BIT_THRESH_US  660
 #define WL531_TIMEOUT_US     20000
 #define WL531_CODE_BITS      24
 
-/* ---- è§£ç çŠ¶æ€ ---- */
+/* ---- ½âÂë×´Ì¬ ---- */
 typedef enum {
     WL531_STATE_IDLE    = 0,
     WL531_STATE_SYNC    = 1,
@@ -33,13 +33,13 @@ typedef enum {
     WL531_STATE_DONE    = 3,
 } Wl531_State;
 
-/** @brief è§£ç ç»“æœ */
+/** @brief ½âÂë½á¹û */
 typedef struct {
-    u32 value;      /* 24bit ç å€¼ */
-    u8  valid;      /* 1=æœ‰æ–°æ•°æ® */
+    u32 value;      /* 24bit ÂëÖµ */
+    u8  valid;      /* 1=ÓĞĞÂÊı¾İ */
 } Wl531_Result;
 
-/* ---- å…¬å¼€æ¥å£ ---- */
+/* ---- ¹«¿ª½Ó¿Ú ---- */
 void Wl531_Init(void);
 Wl531_Result Wl531_GetCode(void);
 void Wl531_Poll_50us(void);

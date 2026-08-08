@@ -24,12 +24,16 @@ static AppEvent_t MapKeyToEvent(u8 key)
 {
     switch (key)
     {
-        case KEY_UP_SHORT:   return EVENT_KEY_UP;
-        case KEY_DOWN_SHORT: return EVENT_KEY_DOWN;
-        case KEY_STOP_SHORT: return EVENT_KEY_STOP;
-        case KEY_LOCK_SHORT: return EVENT_KEY_LOCK;
-        case KEY_LOCK_LONG:  return EVENT_LOCK_LONG;   
-        default:             return EVENT_NONE;   /* KEY_LOCK_LONG 等暂无对应 */
+        case KEY_UP_SHORT:       return EVENT_KEY_UP;
+        case KEY_DOWN_SHORT:     return EVENT_KEY_DOWN;
+        case KEY_RETURN_SHORT:   return EVENT_KEY_RETURN;
+        case KEY_CONFIRM_SHORT:  return EVENT_KEY_CONFIRM;
+        case KEY_CONFIRM_LONG:   return EVENT_CONFIRM_LONG;
+        case KEY_UP_PRESS:       return EVENT_KEY_UP_PRESS;
+        case KEY_DOWN_PRESS:     return EVENT_KEY_DOWN_PRESS;
+        case KEY_UP_RELEASE:     return EVENT_KEY_UP_RELEASE;
+        case KEY_DOWN_RELEASE:   return EVENT_KEY_DOWN_RELEASE;
+        default:                 return EVENT_NONE;
     }
 }
 void main()
@@ -84,7 +88,7 @@ void main()
         if (SysTick_Timeout(&g_anim_tick,TASK_ANIM_8MS))//8msOLED显示动画刷新 
         {
             Setup_AnimTick();
-            Work_AnimTick();            /* Work 锁动画 */
+            Learn_AnimTick();
             printf("animtask\r\n");
         }
         if (SysTick_Timeout(&g_statemachine_tick,TASK_SM_5MS))//5ms状态机引擎

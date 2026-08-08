@@ -10,7 +10,7 @@
 
 void Running_Entry(void);            /* 进入 Running：按模式画界面 */
 
-AppState_t Running_OnStop(void);     /* 停止：切停止界面（不切回主界面） */
+AppState_t Running_OnReturn(void);     /* 停止：切停止界面（不切回主界面） */
 AppState_t Running_OnComplete(void); /* 电机到位：回主界面 */
 AppState_t Running_StartOpen(void);
 AppState_t Running_StartClose(void);

@@ -31,8 +31,8 @@ AppState_t Running_StartClose(void)
 /* ---- 底部实时行（角度/速度） ---- */
 static void Running_DrawBottom(void)
 {
-    OLED_ShowString(0, 48, "角度:", OLED_8X16);
-    OLED_ShowString(70, 48, "速度:", OLED_8X16);
+    OLED_ShowString(0, 48, (char *)(g_lang_cn ? "角度:" : "Angle:"), OLED_8X16);
+    OLED_ShowString(70, 48, (char *)(g_lang_cn ? "速度:" : "Speed:"), OLED_8X16);
 }
 
 /* ---- 进入 Running：按模式画界面 ---- */
@@ -43,13 +43,13 @@ void Running_Entry(void)
     if (g_run_mode == RUN_MODE_OPEN)
     {
         OLED_ShowImage(0, 0, 16, 16, RunIcon);          /* 左上：两根竖条（运行中） */
-        OLED_ShowString(96, 0, "运行", OLED_8X16);       /* 右上：运行 */
+        OLED_ShowString(96, 0, (char *)(g_lang_cn ? "运行" : "Run"), OLED_8X16);  /* 右上：运行 */
         OLED_ShowImage(48, 16, 32, 32, ArrowUpIcon);    /* 中间：大上箭头 */
     }
     else if (g_run_mode == RUN_MODE_CLOSE)
     {
         OLED_ShowImage(0, 0, 16, 16, RunIcon);          /* 左上：两根竖条（运行中） */
-        OLED_ShowString(96, 0, "运行", OLED_8X16);       /* 右上：运行 */
+        OLED_ShowString(96, 0, (char *)(g_lang_cn ? "运行" : "Run"), OLED_8X16);  /* 右上：运行 */
         OLED_ShowImage(48, 16, 32, 32, ArrowDownIcon);  /* 中间：大下箭头 */
     }
     else /* RUN_MODE_STOP */
@@ -63,9 +63,9 @@ void Running_Entry(void)
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
-/* 停止键：第一次按 -> 切到停止界面（停留在 Running，不切回主界面）；
+/* 返回键：第一次按 -> 切到停止界面（停留在 Running，不切回主界面）；
  *         停止界面再按一次 -> 回主界面 */
-AppState_t Running_OnStop(void)
+AppState_t Running_OnReturn(void)
 {
     if (g_run_mode != RUN_MODE_STOP)
     {

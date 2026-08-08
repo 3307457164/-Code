@@ -1,6 +1,6 @@
 /**
  * @file    Wl531.c
- * @brief   WL531 无线解码模块 - Timer0轮询版，双帧确认
+ * @brief   WL531 ���߽���ģ�� - Timer0��ѯ�棬˫֡ȷ��
  */
 
 #include "Wl531.h"
@@ -120,16 +120,16 @@ Wl531_Result Wl531_GetCode(void)
     u8  key;
 
     if (g_done) {
-        /* 双帧确认 */
+        /* ˫֡ȷ�� */
         if (g_buf != 0 && g_buf == g_last_code) {
 
-            id  = (u16)(g_buf & 0xFFFF);            /* 低 16 位 = ID */
-            key = (u8)((g_buf >> 16) & 0xFF);       /* 高 8 位 = 按键 */
+            id  = (u16)(g_buf & 0xFFFF);            /* �� 16 λ = ID */
+            key = (u8)((g_buf >> 16) & 0xFF);       /* �� 8 λ = ���� */
 
-            /* 校验1：ID 必须匹配 */
+            /* У��1��ID ����ƥ�� */
             if (id == 0x0003) {
 
-                /* 校验2：按键必须正好 2 个 bit（一对手拉手） */
+                /* У��2�������������� 2 �� bit��һ�������֣� */
                 if (key == 0xC0 || key == 0x30 ||
                     key == 0x0C || key == 0x03) {
 

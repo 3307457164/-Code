@@ -10,9 +10,9 @@ void Work_ShowSpeed(u16 speed);  /* 实时速度刷新（底部行右侧） */
 
 AppState_t Work_OnKeyUp(void);
 AppState_t Work_OnKeyDown(void);
-AppState_t Work_OnStop(void);
-AppState_t Work_OnLock(void);
+AppState_t Work_OnReturn(void);
+AppState_t Work_OnConfirm(void);
 AppState_t Work_OnPwdOk(void);
-AppState_t Work_OnLockLong(void);
+AppState_t Work_OnConfirmLong(void);
 
 #endif

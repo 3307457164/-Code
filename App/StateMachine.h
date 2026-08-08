@@ -17,9 +17,13 @@ typedef enum {
     EVENT_NONE         = 0,
     EVENT_KEY_UP,
     EVENT_KEY_DOWN,
-    EVENT_KEY_STOP,
-    EVENT_KEY_LOCK,
-    EVENT_LOCK_LONG,
+    EVENT_KEY_RETURN,
+    EVENT_KEY_CONFIRM,
+    EVENT_CONFIRM_LONG,
+    EVENT_KEY_UP_PRESS,
+    EVENT_KEY_DOWN_PRESS,
+    EVENT_KEY_UP_RELEASE,
+    EVENT_KEY_DOWN_RELEASE,
     EVENT_PASSWORD_OK,
     EVENT_RUN_COMPLETE,
 } AppEvent_t;
@@ -35,6 +39,7 @@ typedef struct {
 typedef void (*StateEntry_t)(void);
 
 extern Queue_t event_queue;
+extern u8 g_lang_cn;   /* 语言标志：1=中文 0=英文（Setup 里切换，各界面共用） */
 
 /* ── 引擎 ── */
 void SM_Init(void);

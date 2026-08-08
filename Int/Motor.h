@@ -28,16 +28,22 @@
 #define MODE_STOP         0        /* 停机 */
 #define MODE_VF_MANUAL    7        /* 手动V/F模式（VFD 默认值，外包固件实测可驱动） */
 
+/* ---- 点动方向 ---- */
+#define MOTOR_JOG_STOP    0        /* 停 */
+#define MOTOR_JOG_UP      1        /* 正转 */
+#define MOTOR_JOG_DN      2        /* 反转 */
+
 /* ---- 响应超时 (ms) ---- */
-#define MOTOR_RESP_TIMEOUT  100
+#define MOTOR_RESP_TIMEOUT  50
 
 /* ---- 公开接口 ---- */
 void  Motor_Init(void);                              /* 初始化 UART2 (P1.0/P1.1, 9600) */
 u8    Motor_WriteReg(u8 reg, u8 len, u8 *dat);       /* 写寄存器（发完即成功，不回包等待） */
 u8    Motor_ReadReg(u8 reg, u8 len, u8 *dat);        /* 读寄存器（含 CRC 校验） */
 void  Motor_SetMode(u8 mode);                        /* 设置控制模式 */
-void  Motor_Stop(void);                              /* 停机（写模式 0） */
+void  Motor_Stop(void);                              /* 停机（无延时版） */
+void  Motor_Jog(u8 dir);                             /* 点动：持续转/停（无延时） */
 u8    Motor_RunToPos(float speed_hz, float pos_deg); /* 以指定速度运行到目标位置 */
-u8 Motor_GetPosition(float *pos);                      /* 读当前位置 (度) */
+u8    Motor_GetPosition(float *pos);                 /* 读当前位置 (度) */
 
 #endif
