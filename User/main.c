@@ -47,6 +47,7 @@ void main()
     SysTick_Init();
     Debug_Init();
     OLED_Init();
+    Wl531_Init();
     Key_Init();
     Motor_Init();
     SM_Init();
@@ -77,6 +78,7 @@ void main()
         {   
             u8 key_event;//按键事件(长短按 双键长按等)
             Key_Scan_10ms();
+            Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent 进同一队列 */
             key_event = Key_GetEvent();
             if (key_event != KEY_NONE)
             {

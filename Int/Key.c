@@ -223,3 +223,9 @@ void Key_ClearAll(void)
         g_key[i].tick       = 0;
     }
 }
+
+/* ---- 外部输入源（遥控器等）注入按键事件，与物理按键同一队列 ---- */
+void Key_Inject(u8 ev)
+{
+    Key_Push(ev);
+}

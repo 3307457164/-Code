@@ -43,5 +43,6 @@ typedef struct {
 void Wl531_Init(void);
 Wl531_Result Wl531_GetCode(void);
 void Wl531_Poll_50us(void);
+void Wl531_Key_Scan_10ms(void);   /* 10ms É¨Ãè£ºÐéÄâ¼ü¾ÛºÏ£¬Êä³ö KeyEvent */
 
 #endif

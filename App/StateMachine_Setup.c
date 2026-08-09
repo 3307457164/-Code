@@ -117,7 +117,6 @@ void Setup_Init(void)
 {
     g_setup_mode = SETUP_MODE_MENU;
     g_menu_index = 0;
-    //g_lang_cn    = 1;    /* default Chinese */
     g_hl_active  = 0;    /* no animation */
     Setup_DrawList();
 }
