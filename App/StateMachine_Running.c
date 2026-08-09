@@ -17,14 +17,22 @@ static u8 g_run_mode = RUN_MODE_OPEN;
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
 AppState_t Running_StartOpen(void)
 {
-    g_run_mode = RUN_MODE_OPEN;
+    if (g_run_mode != RUN_MODE_OPEN)
+    {
+        g_run_mode = RUN_MODE_OPEN;
+        Running_Entry();        /* 停止界面按上键：重画开门界面继续 */
+    }
     return STATE_RUNNING;
 }
 
 /* ---- 启动关门 ---- */
 AppState_t Running_StartClose(void)
 {
-    g_run_mode = RUN_MODE_CLOSE;
+    if (g_run_mode != RUN_MODE_CLOSE)
+    {
+        g_run_mode = RUN_MODE_CLOSE;
+        Running_Entry();        /* 停止界面按上键：重画开门界面继续 */
+    }
     return STATE_RUNNING;
 }
 
@@ -83,3 +91,4 @@ AppState_t Running_OnComplete(void)
         return STATE_RUNNING;
     return STATE_WORK;
 }
+

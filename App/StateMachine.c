@@ -24,6 +24,8 @@ const TransItem_t code g_trans_table[] = {
     /* ©¤©¤©¤©¤ Running Ì¬ ©¤©¤©¤©¤ */
     {STATE_RUNNING, EVENT_KEY_RETURN,       Running_OnReturn},
     {STATE_RUNNING, EVENT_RUN_COMPLETE,     Running_OnComplete},
+    {STATE_RUNNING, EVENT_KEY_UP,           Running_StartOpen},
+    {STATE_RUNNING, EVENT_KEY_DOWN,         Running_StartClose},
 
     /* ©¤©¤©¤©¤ Setup Ì¬ ©¤©¤©¤©¤ */
     {STATE_SETUP,   EVENT_KEY_UP,           Setup_OnKeyUp},
