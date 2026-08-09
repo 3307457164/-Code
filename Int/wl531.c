@@ -14,7 +14,7 @@
 static const u8 code g_rc_key_map[4] = { 0xC0, 0x03, 0x0C, 0x30 };
 
 /* ---- 虚拟键参数（10ms 扫描） ---- */
-#define RC_RELEASE_US   200000    /* 无新帧 200ms 判松开（要大于码流组间隔） */
+#define RC_RELEASE_US   150000    /* 无新帧 200ms 判松开（要大于码流组间隔） */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
 
 /* ---- 各按键对应的 KeyEvent（与 Key.h 枚举值一致） ---- */
@@ -32,12 +32,10 @@ static Wl531_State volatile g_state;
 static u16                  g_last_tick;
 static u16 volatile         g_tick;
 static u32 volatile         g_buf;
-static u32                  g_last_code;
 static u8                   g_bit_count;
 static u8 volatile          g_done;
 static u8                   g_prev_level;
 static u8                   g_first_edge;
-static u8 volatile          g_last_valid; /* 上一帧校验通过 */
 static u16                  g_rc_frame_tick;      /* 最近有效帧的 tick（50us） */
 static u8                   g_rc_pressed;          /* 虚拟键：有键按住 */
 static u8                   g_rc_key;              /* 按住键序号 0..3 */
@@ -92,12 +90,10 @@ void Wl531_Init(void)
     g_last_tick     = 0;
     g_tick          = 0;
     g_buf           = 0;
-    g_last_code     = 0;
     g_bit_count     = 0;
     g_done          = 0;
     g_prev_level    = 1;
     g_first_edge    = 0;
-    g_last_valid    = 0;
     g_rc_frame_tick = 0;
     g_rc_pressed    = 0;
     g_rc_key        = 0;
@@ -164,10 +160,10 @@ void Wl531_Poll_50us(void)
             g_state      = WL531_STATE_IDLE;
             g_bit_count  = 0;
             g_buf        = 0;
-            g_last_valid = 0;    /* 码流中断：下一段重新双帧确认 */
         }
     }
 }
+
 
 Wl531_Result Wl531_GetCode(void)
 {
@@ -180,19 +176,12 @@ Wl531_Result Wl531_GetCode(void)
     if (g_done)
     {
         key = Wl531_CheckFrame(g_buf);
-
-        /* 双帧确认：上一帧有效且同码才报 valid=1（滤掉单帧噪声） */
-        if (key != 0xFF && g_last_valid && g_buf == g_last_code)
-        {
-            result.value = g_buf;
-            result.valid = 1;
-        }
-
-        g_last_valid    = (u8)(key != 0xFF);
-        g_last_code     = g_buf;
         if (key != 0xFF)
+        {
+            result.value    = g_buf;
+            result.valid    = 1;
             g_rc_frame_tick = g_tick;   /* 记最近有效帧时间（判松开用） */
-
+        }
         g_done  = 0;
         g_state = WL531_STATE_IDLE;
     }
@@ -221,7 +210,7 @@ void Wl531_Key_Scan_10ms(void)
         if (g_rc_tick < 0xFFFF)
             g_rc_tick++;
         if (g_rc_key == RC_KEY_CONFIRM && !g_rc_long_done &&
-            g_rc_tick >= KEY_LONG_30S)
+            g_rc_tick >= KEY_LONG_TIME)
         {
             g_rc_long_done = 1;          /* 长按到达阈值立即触发 */
             Key_Inject(KEY_CONFIRM_LONG);

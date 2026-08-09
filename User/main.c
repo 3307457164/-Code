@@ -51,7 +51,6 @@ void main()
     Key_Init();
     Motor_Init();
     SM_Init();
-    //Setup_Init();      /* 画菜单第一页 */
     EA = 1;
     printf("Init Succes\r\n");
     delay_ms(250);
@@ -79,24 +78,20 @@ void main()
             u8 key_event;//按键事件(长短按 双键长按等)
             Key_Scan_10ms();
             Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent 进同一队列 */
-            key_event = Key_GetEvent();
-            if (key_event != KEY_NONE)
+            while ((key_event = Key_GetEvent()) != KEY_NONE)   /* 一次清空，不积压 */
             {
-                    AppEvent_t evt = MapKeyToEvent(key_event);   /* 按键事件 -> 应用事件 */
-                    if (evt != EVENT_NONE) EnQueue(&event_queue,evt);//事件入队
+                AppEvent_t evt = MapKeyToEvent(key_event);
+                if (evt != EVENT_NONE) EnQueue(&event_queue,evt);
             }
-            printf("keytask\r\n");
         }
         if (SysTick_Timeout(&g_anim_tick,TASK_ANIM_8MS))//8msOLED显示动画刷新 
         {
             Setup_AnimTick();
             Learn_AnimTick();
-            printf("animtask\r\n");
         }
         if (SysTick_Timeout(&g_statemachine_tick,TASK_SM_5MS))//5ms状态机引擎
         {
             SM_Run();
-            printf("smtask\r\n");
         }
         delay_ms(1);
         

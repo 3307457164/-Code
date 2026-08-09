@@ -24,7 +24,7 @@ typedef struct {
 
 static KeySlot g_key[4];
 static Queue_t g_key_q;            /* 按键事件队列 */
-static u8      g_key_evt_buf[8];   /* 队列缓冲（8 个事件） */
+static u8      g_key_evt_buf[16];   /* 队列缓冲（16 个事件） */
 static u16     g_dual_up_return;
 static u16     g_dual_dn_return;
 static u8      g_dual_up_done;   /* 上+返回已触发 */
@@ -150,7 +150,7 @@ void Key_Scan_10ms(void)
     }
 
     /* ── 确认键长按 ── */
-    if (g_key[3].stable && g_key[3].tick >= KEY_LONG_30S
+    if (g_key[3].stable && g_key[3].tick >= KEY_LONG_TIME
         && !g_key[3].long_done) {
         g_key[3].long_done = 1;
         Key_Push(KEY_CONFIRM_LONG);
