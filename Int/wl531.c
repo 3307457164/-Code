@@ -38,7 +38,7 @@ static u8                   g_first_edge; /* 是否收到过首边沿 */
 static u16                  g_rc_frame_tick;      /* 最近有效帧的 tick（50us） */
 static u8                   g_rc_pressed;          /* 虚拟键：有键按住 */
 static u8                   g_rc_key;              /* 按住键序号 0..3 */
-static u16                  g_rc_tick;            /* 按住持续 10ms tick 数 */
+static u16                  g_rc_press_tick;      /* 按下时刻（50us 单位，真实时间） */
 static u8                   g_rc_long_done;        /* 长按已触发 */
 static u8                   g_learn_mode;          /* 1=学习模式 */
 
@@ -85,7 +85,7 @@ void Wl531_Init(void)
     g_rc_frame_tick = 0;
     g_rc_pressed    = 0;
     g_rc_key        = 0;
-    g_rc_tick       = 0;
+    g_rc_press_tick = 0;
     g_rc_long_done  = 0;
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
     g_learn_mode    = 0;
@@ -226,7 +226,7 @@ void Wl531_SetLearnMode(u8 on)
     g_buf           = 0;
     g_rc_pressed    = 0;
     g_rc_key        = 0;
-    g_rc_tick       = 0;
+    g_rc_press_tick = 0;
     g_rc_long_done  = 0;
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
 }
@@ -256,10 +256,9 @@ void Wl531_Key_Scan_10ms(void)
             return;
         }
 
-        if (g_rc_tick < 0xFFFF)
-            g_rc_tick++;
+        /* 长按按真实时间计（50us 单位）：KEY_LONG_TIME(200)=2 秒，主循环卡不卡都准 */
         if (g_rc_key == RC_KEY_CONFIRM && !g_rc_long_done &&
-            g_rc_tick >= KEY_LONG_TIME)
+            Wl531_TickDelta(g_tick, g_rc_press_tick) >= (u16)(KEY_LONG_TIME * 200u))
         {
             g_rc_long_done = 1;          /* 长按到达阈值立即触发 */
             Key_Inject(KEY_CONFIRM_LONG);
@@ -277,10 +276,10 @@ void Wl531_Key_Scan_10ms(void)
     if (!g_rc_pressed)
     {
         /* 新按下：出 PRESS 沿 */
-        g_rc_pressed   = 1;
-        g_rc_key       = key;
-        g_rc_tick      = 0;
-        g_rc_long_done = 0;
+        g_rc_pressed    = 1;
+        g_rc_key        = key;
+        g_rc_press_tick = g_tick;
+        g_rc_long_done  = 0;
         Key_Inject(g_rc_press_evt[key]);
     }
     else if (key == g_rc_key)
@@ -293,10 +292,10 @@ void Wl531_Key_Scan_10ms(void)
         if (!g_rc_long_done)
             Key_Inject(g_rc_short_evt[g_rc_key]);
         Key_Inject(g_rc_release_evt[g_rc_key]);
-        g_rc_pressed   = 1;
-        g_rc_key       = key;
-        g_rc_tick      = 0;
-        g_rc_long_done = 0;
+        g_rc_pressed    = 1;
+        g_rc_key        = key;
+        g_rc_press_tick = g_tick;
+        g_rc_long_done  = 0;
         Key_Inject(g_rc_press_evt[key]);
     }
 }

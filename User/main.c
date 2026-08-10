@@ -17,9 +17,10 @@
 #include "StateMachine_Setup.h"
 #include "StateMachine_Work.h"
 #include "StateMachine_Learn.h"     
-#include "RcPair.h"                 
+#include "RcPair.h"        
+#include "Param.h"         
 
-static u16 g_key_tick,g_statemachine_tick,g_anim_tick;
+static u16 g_key_tick,g_statemachine_tick,g_anim_tick,g_pos_tick;
 
 /* 按键事件 -> 应用事件 映射（长按事件暂时忽略） */
 static AppEvent_t MapKeyToEvent(u8 key)
@@ -52,6 +53,7 @@ void main()
     Wl531_Init();
     Key_Init();
     RcPair_Load();   /* 上电读配对表进 RAM */
+    Param_Load();
     Motor_Init();
     SM_Init();
     EA = 1;
@@ -76,10 +78,14 @@ void main()
     if (Motor_GetPosition(&init_pos))AngleInit(init_pos);
     while (1)
     {
+        if (SysTick_Timeout(&g_pos_tick,TASK_POS_100MS))//100ms轮询位置/速度
+        {
+            SM_Refresh_100ms();
+        }
         if (SysTick_Timeout(&g_key_tick,TASK_KEY_10MS))//10ms按键扫描
         {   
             u8 key_event;//按键事件(长短按 双键长按等)
-            Key_Scan_10ms();
+            //Key_Scan_10ms();
             Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent；配对中学习模式内部自关，其余态可用 */
             while ((key_event = Key_GetEvent()) != KEY_NONE)   /* 一次清空，不积压 */
             {
@@ -96,6 +102,7 @@ void main()
         {
             SM_Run();
         }
+        SM_Poll();            /* 每圈推进异步读（非阻塞） */
         delay_ms(1);
         
     }

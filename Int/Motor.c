@@ -12,6 +12,16 @@
 
 #include "Motor.h"
 #include "STC8G_H_Delay.h"
+#include "SysTick.h"
+
+/* ---- 异步读状态：主循环协作式，不阻塞 ----
+ * 阶段0：等 5ms 排空上一写应答 -> 阶段1：发读帧 -> 之后每圈查 RX_Cnt，
+ * 收完做 CRC 校验再解析。VFD 不应答时 50ms 超时自动放弃。 */
+static u8  g_async_act;
+static u8  g_async_reg;
+static u8  g_async_len;
+static u8  g_async_phase;      /* 0=等排空 1=已发送等在收 */
+static u16 g_async_tick;
 
 /**
  * @brief CRC8 校验（多项式 0x31，初值 0xFF，左移）
@@ -187,6 +197,7 @@ u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
     u8 frame[16];
     u8 i, crc;
 
+    g_async_act = 0;               /* 取消未完成的异步读 */
     frame[0] = VFD_ADDR_WRITE;
     frame[1] = reg;
     frame[2] = len;
@@ -220,6 +231,7 @@ u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
     u8 frame[4], resp[32];
     u8 i, rlen;
 
+    g_async_act = 0;               /* 取消未完成的异步读 */
     Motor_DrainRx();
 
     frame[0] = VFD_ADDR_READ;
@@ -343,5 +355,134 @@ u8 Motor_GetPosition(float *pos)
         return 0;
     if (pos)
         *pos = Motor_LittleToFloat(buf + 16);
+    return 1;
+}
+
+/**
+ * @brief 一次读当前位置+速度（一次 0x20 读 22 字节，省一次 30ms DrainRx）
+ * @param pos 输出当前位置（度，每 22.5° 回零的原始值）
+ * @param spd 输出当前速度 (Hz)
+ * @return 1:成功 0:失败
+ */
+u8 Motor_GetPosSpeed(float *pos, float *spd)
+{
+    u8 buf[22];
+
+    if (Motor_ReadReg(REG_CUR_POSITION, 22, buf) < 22)
+        return 0;
+    if (pos)
+        *pos = Motor_LittleToFloat(buf + VFD_BLOCK_POS_OFF);
+    if (spd)
+        *spd = Motor_LittleToFloat(buf + VFD_BLOCK_SPEED_OFF);
+    return 1;
+}
+/**
+ * @brief 启动一次异步读（非阻塞，主循环协作式）
+ * @param reg 寄存器地址
+ * @param len 期望数据长度
+ * @return 1:已启动 0:上一次还没完成
+ * @note  与阻塞版 Motor_ReadReg 互斥：阻塞读会先取消未完成的异步读
+ */
+u8 Motor_AsyncRead(u8 reg, u8 len)
+{
+    if (g_async_act)
+        return 0;
+    g_async_act   = 1;
+    g_async_reg   = reg;
+    g_async_len   = len;
+    g_async_phase = 0;
+    g_async_tick  = SysTick_GetTick();
+    return 1;
+}
+
+/**
+ * @brief 主循环每圈调用：推进异步读，收完并校验通过返回 1
+ * @param dat 输出数据缓冲（g_async_len 字节）
+ * @return 1:读完并解析成功 0:还在进行/超时/校验失败
+ */
+u8 Motor_AsyncPoll(u8 *dat)
+{
+    u8 frame[4], i, crc, rx_crc, rlen;
+
+    if (!g_async_act)
+        return 0;
+
+    /* 阶段0：等上一写应答排空（2字节≈3ms，给5ms）后发读帧 */
+    if (g_async_phase == 0)
+    {
+        if ((u16)(SysTick_GetTick() - g_async_tick) < 5)
+            return 0;
+        g_async_phase = 1;
+
+        COM2.RX_Cnt = 0;
+        frame[0] = VFD_ADDR_READ;
+        frame[1] = g_async_reg;
+        frame[2] = g_async_len;
+        crc = Motor_CRC8(frame, 3);
+        for (i = 0; i < 3; i++)
+        {
+            S2BUF = frame[i];
+            while (!(S2CON & 0x02));
+            S2CON &= ~0x02;
+        }
+        S2BUF = crc;
+        while (!(S2CON & 0x02));
+        S2CON &= ~0x02;
+
+        g_async_tick = SysTick_GetTick();
+        return 0;
+    }
+
+    /* 阶段1：等应答收完（UART2 中断填缓冲，这里不阻塞） */
+    if (COM2.RX_Cnt < (u16)(g_async_len + 2))
+    {
+        if ((u16)(SysTick_GetTick() - g_async_tick) > MOTOR_RESP_TIMEOUT)
+        {
+            g_async_act = 0;               /* 超时放弃，下个周期重试 */
+            COM2.RX_Cnt = 0;
+        }
+        return 0;
+    }
+
+    rlen   = RX2_Buffer[0];
+    rx_crc = Motor_CRC8(RX2_Buffer, (u8)(rlen + 1));
+    if (rlen != g_async_len || rx_crc != RX2_Buffer[rlen + 1])
+    {
+        g_async_act = 0;                   /* 长度/CRC 错，丢弃 */
+        COM2.RX_Cnt = 0;
+        return 0;
+    }
+    for (i = 0; i < rlen; i++)
+        dat[i] = RX2_Buffer[1 + i];
+
+    g_async_act = 0;
+    COM2.RX_Cnt = 0;
+    return 1;
+}
+
+/**
+ * @brief 启动异步读 0x20 位置块（22 字节）
+ */
+u8 Motor_AsyncReadPosSpeed(void)
+{
+    return Motor_AsyncRead(REG_CUR_POSITION, 22);
+}
+
+/**
+ * @brief 轮询异步读结果并解析位置+速度
+ * @param pos 输出位置（度）
+ * @param spd 输出速度 (Hz)
+ * @return 1:成功 0:还在进行/失败
+ */
+u8 Motor_AsyncPollPosSpeed(float *pos, float *spd)
+{
+    u8 buf[22];
+
+    if (!Motor_AsyncPoll(buf))
+        return 0;
+    if (pos)
+        *pos = Motor_LittleToFloat(buf + VFD_BLOCK_POS_OFF);
+    if (spd)
+        *spd = Motor_LittleToFloat(buf + VFD_BLOCK_SPEED_OFF);
     return 1;
 }

@@ -100,3 +100,25 @@ void SM_Run(void)
         }
     }
 }
+
+/* 100ms 心跳：Work/Running 态发起一次异步读（不阻塞主循环） */
+void SM_Refresh_100ms(void)
+{
+    if (g_cur_state == STATE_WORK || g_cur_state == STATE_RUNNING)
+        Motor_AsyncReadPosSpeed();
+}
+
+/* 主循环每圈调用：推进异步读，读完成即刷新角度/速度显示 */
+void SM_Poll(void)
+{
+    float raw, spd;
+
+    if (g_cur_state != STATE_WORK && g_cur_state != STATE_RUNNING)
+        return;
+
+    if (Motor_AsyncPollPosSpeed(&raw, &spd))
+    {
+        Work_ShowAngle(AngleUpdate(raw));
+        Work_ShowSpeed((u16)(spd < 0.0f ? -spd : spd));   /* 速度显示绝对值，方向看箭头 */
+    }
+}

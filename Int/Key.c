@@ -33,7 +33,10 @@ static u8      g_dual_dn_done;   /* 下+返回已触发 */
 /* 事件入队（队列满自动丢最老，不阻塞） */
 static void Key_Push(u8 ev)
 {
+    u8 save_ea = EA;
+    EA = 0;
     EnQueue(&g_key_q, ev);
+    EA = save_ea;
 }
 
 /**

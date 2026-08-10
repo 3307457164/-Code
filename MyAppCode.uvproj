@@ -476,6 +476,11 @@
               <FileType>1</FileType>
               <FilePath>.\Com\RcPair.c</FilePath>
             </File>
+            <File>
+              <FileName>Param.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Com\Param.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

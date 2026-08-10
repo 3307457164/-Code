@@ -2,6 +2,8 @@
 #include "OLED.h"
 #include "Key.h"
 #include "Motor.h"
+#include "Param.h"
+#include "Angle.h"
 
 /* ---- 菜单项类型 ---- */
 #define SETUP_ITEM_NUM    0
@@ -296,40 +298,45 @@ static void Speed_RollTick(void)
     Speed_DrawRoll();
 }
 
-/* ---- 画编辑界面 ---- */
+
+/* Setup_DrawEdit：目标行=已存限位，当前行=连续实时角度 */
 static void Setup_DrawEdit(void)
 {
-    float pos = 0;
-    u32 ang = 0;
+    float pos = 0, ang = 0;
+    u32 lim;
 
-    Motor_GetPosition(&pos);      /* 读当前角度 */
-    ang = (u32)pos;               /* 只显示整数部分 */
+    Motor_GetPosition(&pos);
+    ang = AngleUpdate(pos);                 /* 连续角度（原始值每 22.5° 跳变） */
+
+    if (g_edit_item == 0)
+        lim = (u32)g_lim_up;
+    else if (g_edit_item == 1)
+        lim = (u32)g_lim_dn;
+    else
+        lim = (u32)ang;
 
     OLED_Clear();
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "设置角度:" : "SetAngle:"), OLED_8X16);
-    OLED_ShowNum(80, 0, ang, 3, OLED_8X16);           /* 目标角度（TODO: 存 EEPROM 后读限位值） */
+    OLED_ShowNum(80, 0, lim, 3, OLED_8X16);           /* 已存限位值 */
     OLED_ShowString(0, 16, (char *)(g_lang_cn ? "当前角度:" : "CurAngle:"), OLED_8X16);
-    OLED_ShowNum(80, 16, ang, 3, OLED_8X16);          /* 实时角度 */
+    OLED_ShowNum(80, 16, (u32)ang, 3, OLED_8X16);     /* 连续实时角度 */
 
-    /* 第三四行：上行三角在左、下行三角在右 */
     OLED_ShowImage(ARROW_UP_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
     OLED_ShowImage(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowDnIcon);
-
-    /* 方向选择框：框住当前转动方向 */
     OLED_DrawRect(g_frame_x, FRAME_Y, FRAME_SIZE, FRAME_SIZE, OLED_UNFILLED);
 
     OLED_UpdateArea(0, 0, 128, 64);
-    g_frame_oldx = g_frame_x;              /* 整页重画后，旧框位置=当前位置 */
+    g_frame_oldx = g_frame_x;
 }
 
-/* ---- 刷新角度显示（节流调用） ---- */
+/* Setup_RefreshAngle：改一行，喂 AngleUpdate */
 static void Setup_RefreshAngle(void)
 {
     float pos = 0;
 
     if (!Motor_GetPosition(&pos))
         return;
-    OLED_ShowNum(80, 16, (u32)pos, 3, OLED_8X16);   /* 第二行"当前角度:"后 */
+    OLED_ShowNum(80, 16, (u32)AngleUpdate(pos), 3, OLED_8X16);
     OLED_UpdateArea(80, 16, 24, 16);
 }
 
@@ -584,14 +591,32 @@ AppState_t Setup_JogStop(void)
     return STATE_SETUP;
 }
 
-/* ---- 长按确认：保存当前角度 ---- */
+/* Setup_OnSaveLong：真保存 */
 AppState_t Setup_OnSaveLong(void)
 {
+    float pos = 0;
+
     if (g_setup_mode != SETUP_MODE_EDIT)
-        return STATE_SETUP;          /* 菜单模式长按确认：无操作 */
+        return STATE_SETUP;
 
     Motor_Stop();
-    /* TODO: 角度项存当前角度，速度项存 g_spd_table[g_spd_index]，对应 g_edit_item */
+
+    /* 角度项：当前连续角存入对应限位并写 EEPROM；速度项暂不保存（后续做） */
+    if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE &&
+        Motor_GetPosition(&pos))
+    {
+        float ang = AngleUpdate(pos);
+        if (g_edit_item == 0)
+        {
+            g_lim_up = ang;
+            Param_Save();
+        }
+        else if (g_edit_item == 1)
+        {
+            g_lim_dn = ang;
+            Param_Save();
+        }
+    }
 
     g_save_show = 1;
     g_save_tick = 0;
@@ -600,3 +625,4 @@ AppState_t Setup_OnSaveLong(void)
     OLED_UpdateArea(0, 0, 128, 64);
     return STATE_SETUP;
 }
+

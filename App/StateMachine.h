@@ -3,6 +3,8 @@
 
 #include "Type_def.h"
 #include "Queue.h"
+#include "Motor.h"
+#include "Angle.h"
 
 /* ── 状态枚举 ── */
 typedef enum {
@@ -45,4 +47,6 @@ extern u8 g_lang_cn;   /* 语言标志：1=中文 0=英文（Setup 里切换，各界面共用） */
 void SM_Init(void);
 void SM_Run(void);
 AppState_t SM_GetState(void);   /* 读当前状态（供刷新函数判断用） */
+void SM_Refresh_100ms(void);    /* 100ms 心跳：发起异步位置/速度读 */
+void SM_Poll(void);             /* 主循环每圈调用：推进异步读并刷界面 */
 #endif

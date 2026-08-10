@@ -8,6 +8,7 @@
 #include "StateMachine_Work.h"
 #include "StateMachine_Running.h"
 #include "OLED.h"
+#include "Param.h"
 
 /* ---- 底部信息行：Work / Running 界面共用 ---- */
 static void Work_DrawBottom(void)
@@ -25,6 +26,8 @@ static void Work_DrawMain(void)
     OLED_ShowString(0, 16, (char *)(g_lang_cn ? "上限角:" : "Upper:"), OLED_8X16);
     OLED_ShowString(0, 32, (char *)(g_lang_cn ? "下限角:" : "Lower:"), OLED_8X16);
     Work_DrawBottom();
+    OLED_ShowFloatNum(56, 16, g_lim_up, 3, 1, OLED_6X8);
+    OLED_ShowFloatNum(56, 32, g_lim_dn, 3, 1, OLED_6X8);
     OLED_UpdateArea(0, 0, 128, 64);
 }
 

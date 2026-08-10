@@ -31,5 +31,11 @@ void UART2_ISR_Handler(void) interrupt UART2_VECTOR
 /** @brief Timer3 中断：1ms 系统心跳 */
 void Timer3_ISR_Handler(void) interrupt TMR3_VECTOR
 {
+    static u8 key_div;
     g_tick++;
+    if (++key_div >= 10)          /* 每 10ms 扫一次按键 */
+    {
+        key_div = 0;
+        Key_Scan_10ms();
+    }
 }

@@ -10,6 +10,7 @@
 #define TASK_KEY_10MS 10
 #define TASK_SM_5MS   5
 #define TASK_ANIM_8MS 8
+#define TASK_POS_100MS 100
 
 /* 1ms 心跳计数（ISR.c 的 Timer1 中断里累加，u16 回绕自动处理） */
 extern volatile u16 g_tick;
