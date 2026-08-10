@@ -471,6 +471,11 @@
               <FileType>1</FileType>
               <FilePath>.\Com\Queue.c</FilePath>
             </File>
+            <File>
+              <FileName>RcPair.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Com\RcPair.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -505,6 +510,11 @@
               <FileName>Motor.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Int\Motor.c</FilePath>
+            </File>
+            <File>
+              <FileName>EEPROM.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\EEPROM.c</FilePath>
             </File>
           </Files>
         </Group>

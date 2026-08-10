@@ -409,6 +409,9 @@ void Setup_AnimTick(void)
 {
     u8 y_old, y_new, y_top, y_bot, h;
 
+    if (SM_GetState() != STATE_SETUP)   /* 上电 xdata 是垃圾值，非 Setup 态不干活 */
+        return;
+	
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
         Setup_EditTick();

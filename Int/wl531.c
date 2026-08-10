@@ -1,23 +1,22 @@
 /**
  * @file    Wl531.c
- * @brief   WL531 无线解码模块 - Timer0轮询版
- *          解码层出"有效帧"，虚拟键层把码流聚合成和物理按键一致的
+ * @brief   WL531 无线解码模块 - Timer0 轮询版
+ * @note    解码层出"有效帧"，虚拟键层把码流聚合成和物理按键一致的
  *          KeyEvent（PRESS -> SHORT/LONG -> RELEASE），一次点按只出一组。
  *          事件通过 Key_Inject() 进按键队列，main.c 一行不用改。
+ *          2026-08-10：接入配对表 RcPair_Match —— 未配对的码完全忽略；
+ *          学习模式下只吐原始 24bit 码、虚拟键层整体关闭。
  */
 
 #include "Wl531.h"
 #include "Key.h"
-
-/* ---- 遥控按键码 -> 按键序号（0=上 1=下 2=返回 3=确认）----
- *   这 4 个值是"2 bit 手拉手"码，顺序请按你的遥控实测确认！ */
-static const u8 code g_rc_key_map[4] = { 0xC0, 0x03, 0x0C, 0x30 };
+#include "RcPair.h"
 
 /* ---- 虚拟键参数（10ms 扫描） ---- */
-#define RC_RELEASE_US   150000    /* 无新帧 200ms 判松开（要大于码流组间隔） */
+#define RC_RELEASE_US   150000    /* 无新帧 150ms 判松开（要大于码流组间隔） */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
 
-/* ---- 各按键对应的 KeyEvent（与 Key.h 枚举值一致） ---- */
+/* 各按键对应的 KeyEvent（与 Key.h 枚举值一致） */
 static const u8 code g_rc_press_evt[4] = {
     KEY_UP_PRESS, KEY_DOWN_PRESS, KEY_RETURN_PRESS, KEY_CONFIRM_PRESS
 };
@@ -28,46 +27,35 @@ static const u8 code g_rc_release_evt[4] = {
     KEY_UP_RELEASE, KEY_DOWN_RELEASE, KEY_RETURN_RELEASE, KEY_CONFIRM_RELEASE
 };
 
-static Wl531_State volatile g_state;
-static u16                  g_last_tick;
-static u16 volatile         g_tick;
-static u32 volatile         g_buf;
-static u8                   g_bit_count;
-static u8 volatile          g_done;
-static u8                   g_prev_level;
-static u8                   g_first_edge;
+static Wl531_State volatile g_state;      /* 解码状态机 */
+static u16                  g_last_tick;  /* 上次边沿 tick（50us） */
+static u16 volatile         g_tick;       /* 50us 计数器 */
+static u32 volatile         g_buf;        /* 24bit 码缓冲 */
+static u8                   g_bit_count;  /* 已收位数 */
+static u8 volatile          g_done;       /* 1=一帧解完待取 */
+static u8                   g_prev_level; /* 上次电平 */
+static u8                   g_first_edge; /* 是否收到过首边沿 */
 static u16                  g_rc_frame_tick;      /* 最近有效帧的 tick（50us） */
 static u8                   g_rc_pressed;          /* 虚拟键：有键按住 */
 static u8                   g_rc_key;              /* 按住键序号 0..3 */
 static u16                  g_rc_tick;            /* 按住持续 10ms tick 数 */
 static u8                   g_rc_long_done;        /* 长按已触发 */
+static u8                   g_learn_mode;          /* 1=学习模式 */
 
+/**
+ * @brief 无符号 tick 差值（自动处理回绕）
+ * @param now  当前 tick
+ * @param last 上次 tick
+ * @return 差值
+ */
 static u16 Wl531_TickDelta(u16 now, u16 last)
 {
     return now - last;
 }
 
-/* ---- 帧校验：返回 0..3 按键序号，0xFF = 无效帧 ---- */
-static u8 Wl531_CheckFrame(u32 buf)
-{
-    u16 id;
-    u8  key;
-    u8  i;
-
-    id  = (u16)(buf & 0xFFFF);            /* 低 16 位 = ID */
-    key = (u8)((buf >> 16) & 0xFF);       /* 高 8 位 = 按键 */
-
-    if (id != 0x0003)                     /* ID 必须匹配 */
-        return 0xFF;
-
-    for (i = 0; i < 4; i++)               /* 按键必须在映射表内 */
-    {
-        if (key == g_rc_key_map[i])
-            return i;
-    }
-    return 0xFF;
-}
-
+/**
+ * @brief 初始化：GPIO 高阻 + Timer0 50us 轮询 + 状态复位
+ */
 void Wl531_Init(void)
 {
     GPIO_InitTypeDef gpio;
@@ -99,8 +87,12 @@ void Wl531_Init(void)
     g_rc_key        = 0;
     g_rc_tick       = 0;
     g_rc_long_done  = 0;
+    g_learn_mode    = 0;
 }
 
+/**
+ * @brief 50us 轮询：电平边沿测宽 -> 同步头/数据位解码
+ */
 void Wl531_Poll_50us(void)
 {
     u8  level;
@@ -164,19 +156,21 @@ void Wl531_Poll_50us(void)
     }
 }
 
-
+/**
+ * @brief 取一帧有效码（正常模式）
+ * @return 解码结果，valid=1 表示有新码
+ * @note   只认已配对的码：RcPair_Match(g_buf) != 0xFF 才算有效
+ */
 Wl531_Result Wl531_GetCode(void)
 {
     Wl531_Result result;
-    u8 key;
 
     result.value = 0;
     result.valid = 0;
 
     if (g_done)
     {
-        key = Wl531_CheckFrame(g_buf);
-        if (key != 0xFF)
+        if (RcPair_Match(g_buf) != 0xFF)
         {
             result.value    = g_buf;
             result.valid    = 1;
@@ -188,11 +182,57 @@ Wl531_Result Wl531_GetCode(void)
     return result;
 }
 
-/* ---- 虚拟键 10ms 扫描：一次点按只出一组按键事件 ---- */
+/**
+ * @brief 取学习模式原始 24bit 码（绕过 ID/键值校验）
+ * @return 解码结果，valid=1 表示有新码
+ */
+Wl531_Result Wl531_GetLearnCode(void)
+{
+    Wl531_Result result;
+
+    result.value = 0;
+    result.valid = 0;
+
+    if (g_done)
+    {
+        result.value = g_buf;
+        result.valid = 1;
+        g_done  = 0;
+        g_state = WL531_STATE_IDLE;
+    }
+    return result;
+}
+
+/**
+ * @brief 设置学习模式开关
+ * @param on 1=学习模式：只吐原始码、虚拟键层关闭；0=正常模式
+ * @note   切换瞬间清掉半截帧和虚拟键状态，防止串扰
+ */
+void Wl531_SetLearnMode(u8 on)
+{
+    g_learn_mode = on ? 1 : 0;
+
+    g_done          = 0;
+    g_state         = WL531_STATE_IDLE;
+    g_bit_count     = 0;
+    g_buf           = 0;
+    g_rc_pressed    = 0;
+    g_rc_key        = 0;
+    g_rc_tick       = 0;
+    g_rc_long_done  = 0;
+}
+
+/**
+ * @brief 虚拟键 10ms 扫描：一次点按只出一组按键事件
+ * @note   学习模式下整体关闭（配对流程自己取原始码）
+ */
 void Wl531_Key_Scan_10ms(void)
 {
     Wl531_Result res;
     u8 key;
+
+    if (g_learn_mode)
+        return;
 
     /* 已按住：先判超时松开，再按扫描周期累计长按计时 */
     if (g_rc_pressed)
@@ -221,7 +261,7 @@ void Wl531_Key_Scan_10ms(void)
     if (!res.valid)
         return;
 
-    key = Wl531_CheckFrame(res.value);
+    key = RcPair_Match(res.value);
     if (key == 0xFF)
         return;
 

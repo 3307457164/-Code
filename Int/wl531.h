@@ -1,6 +1,7 @@
 /**
  * @file    Wl531.h
  * @brief   WL531 无线解码模块 - 头文件
+ * @note    24bit 码 = 低 16 位 ID + 高 8 位键值。
  */
 
 #ifndef __WL531_H
@@ -33,16 +34,47 @@ typedef enum {
     WL531_STATE_DONE    = 3,
 } Wl531_State;
 
-/** @brief 解码结果 */
+/**
+ * @brief 解码结果
+ */
 typedef struct {
     u32 value;      /* 24bit 码值 */
     u8  valid;      /* 1=有新数据 */
 } Wl531_Result;
 
 /* ---- 公开接口 ---- */
+
+/**
+ * @brief 初始化解码模块（GPIO + Timer0 50us 轮询）
+ */
 void Wl531_Init(void);
+
+/**
+ * @brief 取一帧有效码（正常模式：只认已配对的码）
+ * @return 解码结果，valid=1 表示有新码
+ */
 Wl531_Result Wl531_GetCode(void);
+
+/**
+ * @brief 50us 中断轮询入口（由 Timer0 ISR 调用）
+ */
 void Wl531_Poll_50us(void);
-void Wl531_Key_Scan_10ms(void);   /* 10ms 扫描：虚拟键聚合，输出 KeyEvent */
+
+/**
+ * @brief 10ms 扫描：虚拟键聚合，输出 KeyEvent 到按键队列
+ */
+void Wl531_Key_Scan_10ms(void);
+
+/**
+ * @brief 设置学习模式开关
+ * @param on 1=学习模式：只吐原始码、虚拟键层关闭；0=正常模式
+ */
+void Wl531_SetLearnMode(u8 on);
+
+/**
+ * @brief 取学习模式原始 24bit 码（绕过 ID/键值校验）
+ * @return 解码结果，valid=1 表示有新码
+ */
+Wl531_Result Wl531_GetLearnCode(void);
 
 #endif

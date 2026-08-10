@@ -16,6 +16,8 @@
 #include "StateMachine.h"
 #include "StateMachine_Setup.h"
 #include "StateMachine_Work.h"
+#include "StateMachine_Learn.h"     
+#include "RcPair.h"                 
 
 static u16 g_key_tick,g_statemachine_tick,g_anim_tick;
 
@@ -49,6 +51,7 @@ void main()
     OLED_Init();
     Wl531_Init();
     Key_Init();
+    RcPair_Load();   /* 上电读配对表进 RAM */
     Motor_Init();
     SM_Init();
     EA = 1;

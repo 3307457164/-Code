@@ -43,6 +43,7 @@ const TransItem_t code g_trans_table[] = {
     {STATE_LEARN,   EVENT_KEY_DOWN,         Learn_OnKeyDown},
     {STATE_LEARN,   EVENT_KEY_CONFIRM,      Learn_OnConfirm},
     {STATE_LEARN,   EVENT_KEY_RETURN,       Learn_OnBack},
+    {STATE_LEARN,   EVENT_CONFIRM_LONG,     Learn_OnConfirmLong},   /* 配对列表：长按确认删除 */
 };
 
 /* 进入函数表：下标 = 状态枚举值；0 = 无进入动作
