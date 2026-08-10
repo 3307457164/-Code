@@ -12,6 +12,9 @@
 #include "Key.h"
 #include "wl531.h"
 #include "RcPair.h"
+/* "遥控"/"RC" 前缀——用字节数组而非字符串字面量，避开 C51 对含高字节字面量的合并 bug（?SC_0 别名） */
+static char code S_CN_PREF[] = {0xD2,0xA3,0xBF,0xD8,0x00};   /* "遥控"（GB2312） */
+static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* "RC" */
 
 /* ---- 菜单项 ---- */
 #define LEARN_ITEM_START   0
@@ -40,8 +43,10 @@
 #define LEARN_MSG_TIMEOUT  3    /* 超时 */
 
 #define LEARN_MSG_TICK         125   /* 提示停留约 1s（8ms x 125） */
-#define LEARN_TIMEOUT_TICK     1250  /* 学习等待 10s（8ms x 1250） */
-#define LEARN_RELEASE_GAP_TICK 125   /* 两次有效按压最小间隔约 1s（8ms x 125） */
+#define LEARN_TIMEOUT_TICK     3750  /* 学习等待 30s（8ms x 3750） */
+#define LEARN_HOLD_TIME_TICK    340   /* 长按确认时长约 2.7s（8ms x 340），界面提示按 3 秒 */
+#define LEARN_HOLD_MAX_GAP      31    /* 密集帧判定：间隔 <= 250ms（8ms x 31），大于按住重复帧间隔 */
+#define LEARN_HOLD_MIN_FRAMES   12    /* 长按期间至少 12 帧同值才算有效 */
 
 /* ---- 菜单动画状态 ---- */
 static u8 g_learn_index = 0;   /* 当前选中项 */
@@ -52,11 +57,13 @@ static u8 g_hl_active   = 0;                /* 动画进行中 */
 /* ---- 流程状态 ---- */
 static u8  g_learn_sub;        /* 子模式 */
 static u8  g_pair_key;         /* 正在学的键 0..3 */
-static u8  g_pair_step;        /* 1=等第一次 2=等第二次 */
-static u32 g_pair_first;       /* 第一次收到的码 */
 static u32 g_pair_code[4];     /* 4 键累计码（学完统一写入） */
 static u16 g_pair_tick;        /* 超时计时（8ms 单位） */
-static u16 g_pair_gap;         /* 距上次收码间隔（8ms 单位，防同一按住重复计） */
+static u16 g_pair_gap;         /* 距上次收码间隔（8ms 单位） */
+static u32 g_pair_hold_code;   /* 长按中的码（0xFFFFFFFF=无效） */
+static u8  g_pair_hold_cnt;    /* 长按同值帧计数 */
+static u16 g_pair_hold_tick;   /* 长按累计时长（8ms 单位） */
+static u8  g_pair_need_release; /* 上一键完成后需先松开再学下一键 */
 static u8  g_msg_id;           /* 当前提示 */
 static u8  g_msg_ret_pair;     /* 提示后 1=回配对等待 0=回菜单 */
 static u16 g_msg_tick;
@@ -70,10 +77,10 @@ static char *Learn_PairKeyText(void)
 {
     switch (g_pair_key)
     {
-    case LEARN_KEY_UP:    return (char *)(g_lang_cn ? "配对上键"   : "Press UP");
-    case LEARN_KEY_DN:    return (char *)(g_lang_cn ? "配对下键"   : "Press DN");
-    case LEARN_KEY_STOP:  return (char *)(g_lang_cn ? "配对停键"   : "Press STOP");
-    default:              return (char *)(g_lang_cn ? "配对确认键" : "Press OK");
+    case LEARN_KEY_UP:    return (char *)(g_lang_cn ? "长按上键3秒"   : "Hold UP 3s");
+    case LEARN_KEY_DN:    return (char *)(g_lang_cn ? "长按下键3秒"   : "Hold DN 3s");
+    case LEARN_KEY_STOP:  return (char *)(g_lang_cn ? "长按停键3秒"   : "Hold STOP 3s");
+    default:              return (char *)(g_lang_cn ? "长按确认键3秒" : "Hold OK 3s");
     }
 }
 
@@ -110,15 +117,13 @@ static void Learn_DrawList(void)
 }
 
 /**
- * @brief 画配对提示（键名 + 第二步"再按一次"提示）
+ * @brief 画配对提示（当前键长按引导）
  */
 static void Learn_DrawPairPrompt(void)
 {
     OLED_Clear();
     OLED_ShowString(16, 8,  (char *)(g_lang_cn ? "遥控配对" : "Pair"), OLED_8X16);
     OLED_ShowString(16, 32, Learn_PairKeyText(), OLED_8X16);
-    if (g_pair_step == 2)
-        OLED_ShowString(16, 48, (char *)(g_lang_cn ? "再按一次" : "Again"), OLED_8X16);
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -142,7 +147,7 @@ static void Learn_DrawListDevices(void)
     {
         for (i = 0; i < n; i++)
         {
-            char *s = (char *)(g_lang_cn ? "遥控" : "RC");
+            char *s = (char *)(g_lang_cn ? S_CN_PREF : S_EN_PREF);
             u8 j = 0;
             while (s[j]) { buf[j] = s[j]; j++; }
             buf[j++] = (char)('0' + i + 1);
@@ -179,12 +184,16 @@ static void Learn_ShowMsg(u8 id, u8 ret_pair)
 static void Learn_StartPair(void)
 {
     g_learn_sub   = LEARN_SUB_PAIR;
+    printf("PAIR start\r\n");
     g_pair_key    = LEARN_KEY_UP;
-    g_pair_step   = 1;
-    g_pair_first  = 0;
-    g_pair_tick   = 0;
-    g_pair_gap    = LEARN_RELEASE_GAP_TICK;   /* 假装已松开，首帧直接收 */
+    g_pair_tick      = 0;
+    g_pair_gap       = 0;
+    g_pair_hold_code = 0xFFFFFFFF;   /* 无效码：首帧建立基准 */
+    g_pair_hold_cnt  = 0;
+    g_pair_hold_tick = 0;
+    g_pair_need_release = 0;
     Wl531_SetLearnMode(1);
+    Wl531_GetLearnCode();   /* 再清一次可能已解完的残留帧 */
     Key_ClearAll();
     Learn_DrawPairPrompt();
 }
@@ -204,10 +213,14 @@ static void Learn_StopPair(void)
  */
 static void Learn_SaveCurrentKey(u32 code24)
 {
+    printf("SAVE key=%u\r\n", (u16)g_pair_key);
     g_pair_code[g_pair_key] = code24;
     g_pair_key++;
-    g_pair_step = 1;
-    g_pair_tick = 0;
+    g_pair_tick      = 0;
+    g_pair_hold_code = 0xFFFFFFFF;   /* 下一键重新长按 */
+    g_pair_hold_cnt  = 0;
+    g_pair_hold_tick = 0;
+    g_pair_need_release = 1;   /* 本键完成：必须松开才能学下一键 */
 
     if (g_pair_key >= 4)
     {
@@ -294,9 +307,11 @@ void Learn_AnimTick(void)
             {
                 /* 回配对等待：同键重学 */
                 g_learn_sub = LEARN_SUB_PAIR;
-                g_pair_step = 1;
-                g_pair_tick = 0;
-                g_pair_gap  = LEARN_RELEASE_GAP_TICK;
+                g_pair_tick      = 0;
+                g_pair_gap       = 0;
+                g_pair_hold_code = 0xFFFFFFFF;
+                g_pair_hold_cnt  = 0;
+                g_pair_hold_tick = 0;
                 Wl531_GetLearnCode();   /* 丢弃提示期间积压的旧帧 */
                 Learn_DrawPairPrompt();
             }
@@ -316,41 +331,67 @@ void Learn_AnimTick(void)
         res = Wl531_GetLearnCode();   /* 学习模式原始码 */
 
         if (res.valid)
+            printf("P v=%04X%04X gap=%u hc=%u ht=%u tk=%u\r\n",
+                   (u16)(res.value >> 16), (u16)(res.value & 0xFFFF),
+                   g_pair_gap, (u16)g_pair_hold_cnt, (u16)g_pair_hold_tick, (u16)g_pair_tick);
+
+        if (res.valid)
         {
             g_pair_tick = 0;                       /* 有码：重置超时 */
 
-            if (g_pair_gap < LEARN_RELEASE_GAP_TICK)
-            {
-                g_pair_gap = 0;                    /* 同一按住的重复帧：忽略 */
-                return;
-            }
-            g_pair_gap = 0;
+            if (g_pair_need_release)
+                return;                            /* 上一键完成：等松开再学下一键 */
 
-            if (g_pair_step == 1)
+            if (g_pair_gap <= LEARN_HOLD_MAX_GAP)
             {
-                g_pair_first = res.value;          /* 第一次码 */
-                g_pair_step  = 2;
-                Learn_DrawPairPrompt();
-            }
-            else if (res.value == g_pair_first)
-            {
-                Learn_SaveCurrentKey(res.value);   /* 两次一致 -> 下一键 */
+                /* 密集帧（间隔 <= 250ms）：持续按住中 */
+                if (res.value == g_pair_hold_code)
+                {
+                    g_pair_hold_tick += g_pair_gap;   /* 长按时长累计 */
+                    g_pair_hold_cnt++;
+                }
+                else
+                {
+                    g_pair_hold_code = res.value;     /* 换码：重新起算 */
+                    g_pair_hold_tick = g_pair_gap;
+                    g_pair_hold_cnt  = 1;
+                }
             }
             else
             {
-                g_pair_first = 0;                  /* 不一致：同键重学 */
-                g_pair_step  = 1;
-                Learn_ShowMsg(LEARN_MSG_AGAIN, 1);
+                /* 间歇帧（间隔 > 250ms）：噪音或松手后重按 */
+                if (res.value == g_pair_hold_code)
+                {
+                    g_pair_hold_tick = 0;             /* 同码间歇：清零防噪音累计 */
+                    g_pair_hold_cnt  = 1;
+                }
+                else if (g_pair_hold_code == 0xFFFFFFFF)
+                {
+                    g_pair_hold_code = res.value;     /* 首帧建立基准 */
+                    g_pair_hold_tick = 0;
+                    g_pair_hold_cnt  = 1;
+                }
+                /* 其它异码间歇帧：忽略 */
+            }
+            g_pair_gap = 0;
+
+            /* 长按满约 3 秒且同值帧数足够：该键配对成功 */
+            if (g_pair_hold_tick >= LEARN_HOLD_TIME_TICK &&
+                g_pair_hold_cnt  >= LEARN_HOLD_MIN_FRAMES)
+            {
+                Learn_SaveCurrentKey(res.value);
             }
         }
         else
         {
             if (g_pair_gap < 0xFFFF)
                 g_pair_gap++;
+            if (g_pair_need_release && g_pair_gap >= LEARN_HOLD_MAX_GAP)
+                g_pair_need_release = 0;           /* 已松开：允许下一键长按 */
             if (++g_pair_tick >= LEARN_TIMEOUT_TICK)
             {
                 Learn_StopPair();
-                Learn_ShowMsg(LEARN_MSG_TIMEOUT, 0);   /* 10s 无码退回菜单 */
+                Learn_ShowMsg(LEARN_MSG_TIMEOUT, 0);   /* 30s 无码退回菜单 */
             }
         }
     }

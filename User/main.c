@@ -80,7 +80,7 @@ void main()
         {   
             u8 key_event;//按键事件(长短按 双键长按等)
             Key_Scan_10ms();
-            Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent 进同一队列 */
+            Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent；配对中学习模式内部自关，其余态可用 */
             while ((key_event = Key_GetEvent()) != KEY_NONE)   /* 一次清空，不积压 */
             {
                 AppEvent_t evt = MapKeyToEvent(key_event);

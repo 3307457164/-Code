@@ -87,6 +87,7 @@ void Wl531_Init(void)
     g_rc_key        = 0;
     g_rc_tick       = 0;
     g_rc_long_done  = 0;
+    g_rc_frame_tick = g_tick;   /* 学习去重基准 */
     g_learn_mode    = 0;
 }
 
@@ -195,8 +196,15 @@ Wl531_Result Wl531_GetLearnCode(void)
 
     if (g_done)
     {
-        result.value = g_buf;
-        result.valid = 1;
+        u16 now = g_tick;
+
+        /* 按住去重：距上一有效帧 <150ms 视为同一次按住的重复帧，丢弃 */
+        if (Wl531_TickDelta(now, g_rc_frame_tick) >= (RC_RELEASE_US / 50))
+        {
+            result.value    = g_buf;
+            result.valid    = 1;
+            g_rc_frame_tick = now;
+        }
         g_done  = 0;
         g_state = WL531_STATE_IDLE;
     }
@@ -220,6 +228,7 @@ void Wl531_SetLearnMode(u8 on)
     g_rc_key        = 0;
     g_rc_tick       = 0;
     g_rc_long_done  = 0;
+    g_rc_frame_tick = g_tick;   /* 学习去重基准 */
 }
 
 /**
