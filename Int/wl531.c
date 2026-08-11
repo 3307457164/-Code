@@ -13,7 +13,7 @@
 #include "RcPair.h"
 
 /* ---- 虚拟键参数（10ms 扫描） ---- */
-#define RC_RELEASE_US   400000    /* 无新帧 300ms 判松开（必须大于码流组间隔上限，遥控按住偶发超 150ms 会被误判松开→点动启停） */
+#define RC_RELEASE_US   400000    /* 无新帧 400ms 判松开（必须大于码流组间隔上限，遥控按住偶发超 150ms 会被误判松开→点动启停） */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
 
 /* 各按键对应的 KeyEvent（与 Key.h 枚举值一致） */

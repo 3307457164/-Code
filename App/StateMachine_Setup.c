@@ -58,7 +58,6 @@ static u8 g_setup_mode  = SETUP_MODE_MENU;   /* 菜单/编辑 */
 static u8 g_edit_item   = 0;                 /* 正在编辑的菜单项 */
 static u8 g_save_show   = 0;                 /* 显示"保存"中 */
 static u8 g_save_tick   = 0;
-static u8 g_ang_tick    = 0;                 /* 角度刷新节流 */
 
 /* ---- 方向选择框状态 ---- */
 #define ARROW_UP_X    32               /* 上行三角 X（左） */
@@ -309,17 +308,17 @@ static void Setup_DrawEdit(void)
     ang = AngleUpdate(pos);                 /* 连续角度（原始值每 22.5° 跳变） */
 
     if (g_edit_item == 0)
-        lim = (u32)g_lim_up;
+        lim = (u32)(g_lim_up + 0.5f);
     else if (g_edit_item == 1)
-        lim = (u32)g_lim_dn;
+        lim = (u32)(g_lim_dn + 0.5f);
     else
-        lim = (u32)ang;
+        lim = (u32)(ang + 0.5f);
 
     OLED_Clear();
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "设置角度:" : "SetAngle:"), OLED_8X16);
     OLED_ShowNum(80, 0, lim, 3, OLED_8X16);           /* 已存限位值 */
     OLED_ShowString(0, 16, (char *)(g_lang_cn ? "当前角度:" : "CurAngle:"), OLED_8X16);
-    OLED_ShowNum(80, 16, (u32)ang, 3, OLED_8X16);     /* 连续实时角度 */
+    OLED_ShowNum(80, 16, (u32)(ang + 0.5f), 3, OLED_8X16);     /* 连续实时角度 */
 
     OLED_ShowImage(ARROW_UP_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
     OLED_ShowImage(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowDnIcon);
@@ -327,17 +326,6 @@ static void Setup_DrawEdit(void)
 
     OLED_UpdateArea(0, 0, 128, 64);
     g_frame_oldx = g_frame_x;
-}
-
-/* Setup_RefreshAngle：改一行，喂 AngleUpdate */
-static void Setup_RefreshAngle(void)
-{
-    float pos = 0;
-
-    if (!Motor_GetPosition(&pos))
-        return;
-    OLED_ShowNum(80, 16, (u32)AngleUpdate(pos), 3, OLED_8X16);
-    OLED_UpdateArea(80, 16, 24, 16);
 }
 
 /* ---- 编辑界面 8ms 心跳：保存提示 + 速度滚动 + 方向框滑动 + 角度刷新 ---- */
@@ -403,11 +391,21 @@ static void Setup_EditTick(void)
         return;
     }
 
-    /* 角度刷新节流：约 96ms 一次（这里才读电机，阻塞只在节流时发生） */
-    if (++g_ang_tick >= 12)
+    /* 角度刷新：非阻塞异步读，读完成立即刷"当前角度"并接着发起下一轮；
+     * 空闲（含被写命令取消/超时失败）时下一拍自动重发，刷新间隔不再抖 */
     {
-        g_ang_tick = 0;
-        Setup_RefreshAngle();
+        float raw, spd;
+
+        if (Motor_AsyncPollPosSpeed(&raw, &spd))
+        {
+            OLED_ShowNum(80, 16, (u32)(AngleUpdate(raw) + 0.5f), 3, OLED_8X16);
+            OLED_UpdateArea(80, 16, 24, 16);
+            Motor_AsyncReadPosSpeed();          /* 读完成立即发起下一轮 */
+        }
+        else if (!Motor_AsyncBusy())
+        {
+            Motor_AsyncReadPosSpeed();          /* 空闲：重新发起 */
+        }
     }
 }
 

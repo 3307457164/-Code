@@ -381,6 +381,7 @@ void OLED_ShowChar(u8 x, u8 y, char ch, u8 size)
 
     if (size == OLED_6X8) {
         if (ch < ' ' || ch > '~') ch = ' ';
+        OLED_ClearArea(x, y, 6, 8);   /* 先清格再画，防旧字残留重叠 */
         for (i = 0; i < 6; i++) {
             temp = OLED_F6x8[ch - ' '][i];
             for (j = 0; j < 8; j++) {
@@ -391,6 +392,7 @@ void OLED_ShowChar(u8 x, u8 y, char ch, u8 size)
         }
     } else {
         if (ch < ' ' || ch > '~') ch = ' ';
+        OLED_ClearArea(x, y, 8, 16);  /* 先清格再画，防旧字残留重叠 */
         /* 上半部分 */
         for (i = 0; i < 8; i++) {
             for (j = 0; j < 8; j++) {

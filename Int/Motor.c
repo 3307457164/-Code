@@ -489,6 +489,15 @@ u8 Motor_AsyncReadPosSpeed(void)
 {
     return Motor_AsyncRead(REG_CUR_POSITION, 22);
 }
+/**
+ * @brief 查询异步读是否进行中（供上层决定是否重新发起）
+ * @return 1=进行中 0=空闲/已被写命令取消
+ */
+u8 Motor_AsyncBusy(void)
+{
+    return g_async_act;
+}
+
 
 /**
  * @brief 轮询异步读结果并解析位置+速度

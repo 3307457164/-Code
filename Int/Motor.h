@@ -52,5 +52,6 @@ u8 Motor_GetPosSpeed(float *pos, float *spd);
 u8    Motor_AsyncRead(u8 reg, u8 len);                 /* 启动异步读（非阻塞） */
 u8    Motor_AsyncPoll(u8 *dat);                        /* 每圈轮询，完成返回 1 */
 u8    Motor_AsyncReadPosSpeed(void);                   /* 启动异步读位置+速度块 */
+u8    Motor_AsyncBusy(void);                     /* 1=异步读进行中，0=空闲/已被写命令取消 */
 u8    Motor_AsyncPollPosSpeed(float *pos, float *spd); /* 轮询并解析位置+速度 */
 #endif
