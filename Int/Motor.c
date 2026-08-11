@@ -276,16 +276,24 @@ void Motor_Stop(void)
 }
 
 /**
- * @brief 点动：持续正转/反转/停（无延时，编辑界面长按点动用）
+ * @brief 点动：持续正转/反转/停（编辑界面长按点动用）
  * @param dir MOTOR_JOG_STOP=停 / MOTOR_JOG_UP=正转 / MOTOR_JOG_DN=反转
- * @note  命令序列与 Motor_RunToPos 相同（模式7 + 0x04速度 + 0x0C目标），
- *        去掉 100ms 延时，点动响应快、不卡主循环。
+ * @note  命令序列与实测可驱动电机的序列一致（模式7 + 0x04速度 + 0x0C目标，
+ *        各步之间 100ms 延时，见 git 554ef58 电机打通）。
+ *        目标位置必须写"当前位置±增量"，写 0 会被 VFD 当作已到位，电机不动。
  *        点动速度默认 10Hz，方向正负上机实测后调整。
  */
 void Motor_Jog(u8 dir)
 {
     u8 buf[8];
-    float spd;
+    float spd, cur = 0.0f, target;
+
+    if (dir == MOTOR_JOG_UP)
+        printf("JOG d=1\r\n");
+    else if (dir == MOTOR_JOG_DN)
+        printf("JOG d=2\r\n");
+    else
+        printf("JOG d=0\r\n");
 
     if (dir == MOTOR_JOG_UP)
         spd = 10.0f;
@@ -295,13 +303,27 @@ void Motor_Jog(u8 dir)
         spd = 0.0f;
 
     Motor_SetMode(MODE_VF_MANUAL);
+    delay_ms(50);
 
     Motor_FloatToLittle(buf + 0, spd);
     Motor_WriteReg(REG_SPEED_CMD, 4, buf);
+    delay_ms(50);
+
+    /* 目标位置=当前位置±360°，保证按住期间持续转（不够远可调大） */
+    if (dir == MOTOR_JOG_UP || dir == MOTOR_JOG_DN)
+    {
+        Motor_GetPosition(&cur);
+        target = (dir == MOTOR_JOG_UP) ? (cur + 360.0f) : (cur - 360.0f);
+    }
+    else
+    {
+        target = 0.0f;
+    }
 
     Motor_FloatToLittle(buf + 0, spd);
-    Motor_FloatToLittle(buf + 4, 0.0f);
+    Motor_FloatToLittle(buf + 4, target);
     Motor_WriteReg(REG_TARGET, 8, buf);
+    delay_ms(100);
     Motor_WriteReg(REG_TARGET, 8, buf);
 }
 
