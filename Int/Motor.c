@@ -26,6 +26,18 @@ static u16 g_last_write_tick;   /* 最近一次写命令帧发完的时刻(SysTick)，供异步读
 static u16 g_async_rx_cnt;     /* 最近见到的 RX_Cnt（阶段0排空/阶段1空闲超时共用） */
 static u16 g_async_rx_tick;    /* RX_Cnt 最近一次变化时刻 */
 
+/* ---- 非阻塞点动状态：事件里只记方向，主循环每圈 Motor_JogPoll() 推进 ----
+ * 命令序列与阻塞版 Motor_Jog 实测一致（模式7 -> 0x04速度 -> 0x0C目标连发两次），
+ * 各步之间用 SysTick 计时（不再 delay_ms 阻塞主循环），
+ * 目标位置用最近一次读到的位置缓存 g_last_pos（不再现场阻塞读）。 */
+static u8  g_jog_act;      /* 点动序列进行中 */
+static u8  g_jog_phase;    /* 0=发模式 1=等后写速度 2=等后写目标 3=等后重发目标 */
+static u8  g_jog_dir;      /* MOTOR_JOG_UP/DN/STOP */
+static u16 g_jog_tick;     /* 当前步开始时刻 */
+static u8  g_jog_buf[8];   /* 目标帧(速度+位置)缓冲，重发用 */
+static float g_last_pos;        /* 最近一次成功读到的位置缓存（点动目标用） */
+static u8    g_last_pos_valid;  /* 1=位置缓存有效 */
+
 /**
  * @brief CRC8 校验（多项式 0x31，初值 0xFF，左移）
  * @param buf 数据缓冲区
@@ -181,6 +193,10 @@ void Motor_Init(void)
     g_last_write_tick = 0;
     g_async_rx_cnt   = 0;
     g_async_rx_tick  = 0;
+    g_jog_act     = 0;
+    g_jog_phase   = 0;
+    g_last_pos    = 0.0f;
+    g_last_pos_valid = 0;
 }
 
 /**
@@ -339,6 +355,77 @@ void Motor_Jog(u8 dir)
 }
 
 /**
+ * @brief 非阻塞点动：按下/松开只记方向，命令由主循环 Motor_JogPoll() 分步发出
+ * @param dir MOTOR_JOG_STOP=停 / MOTOR_JOG_UP=正转 / MOTOR_JOG_DN=反转
+ * @note  事件里零阻塞（写帧发完即返回），动画不卡帧。
+ *        停：直接 Motor_Stop() 连发 4 个写帧（立即停）。
+ *        转：模式7 -> 等50ms -> 0x04速度 -> 等50ms -> 0x0C目标 -> 等100ms -> 重发目标；
+ *        目标=位置缓存±360°，保证按住期间持续转（与阻塞版语义一致）。
+ */
+void Motor_JogStart(u8 dir)
+{
+    g_jog_act = 0;                       /* 先取消未完成的旧序列 */
+    if (dir == MOTOR_JOG_STOP)
+    {
+        Motor_Stop();                    /* 停：立即停，不等分步 */
+        return;
+    }
+    g_jog_dir   = dir;
+    g_jog_phase = 0;
+    g_jog_tick  = SysTick_GetTick();
+    g_jog_act   = 1;
+}
+
+/**
+ * @brief 主循环每圈调用：推进非阻塞点动序列（写命令不回包等待，无阻塞点）
+ */
+void Motor_JogPoll(void)
+{
+    float spd;
+
+    if (!g_jog_act)
+        return;
+
+    switch (g_jog_phase)
+    {
+    case 0:                              /* 模式回 7（手动V/F） */
+        Motor_SetMode(MODE_VF_MANUAL);
+        g_jog_tick  = SysTick_GetTick();
+        g_jog_phase = 1;
+        break;
+    case 1:                              /* 等 50ms 后写速度 */
+        if ((u16)(SysTick_GetTick() - g_jog_tick) < 50)
+            break;
+        spd = (g_jog_dir == MOTOR_JOG_UP) ? 10.0f : -10.0f;
+        Motor_FloatToLittle(g_jog_buf + 0, spd);
+        Motor_WriteReg(REG_SPEED_CMD, 4, g_jog_buf);
+        g_jog_tick  = SysTick_GetTick();
+        g_jog_phase = 2;
+        break;
+    case 2:                              /* 等 50ms 后写目标（速度+位置） */
+        if ((u16)(SysTick_GetTick() - g_jog_tick) < 50)
+            break;
+        if (g_last_pos_valid)
+            Motor_FloatToLittle(g_jog_buf + 4, (g_jog_dir == MOTOR_JOG_UP) ?
+                                (g_last_pos + 360.0f) : (g_last_pos - 360.0f));
+        else
+            Motor_FloatToLittle(g_jog_buf + 4, (g_jog_dir == MOTOR_JOG_UP) ?
+                                360.0f : -360.0f);     /* 没读过位置：尽力往目标方向跑 */
+        Motor_WriteReg(REG_TARGET, 8, g_jog_buf);
+        g_jog_tick  = SysTick_GetTick();
+        g_jog_phase = 3;
+        break;
+    case 3:                              /* 等 100ms 后重发目标（实测需连发两次） */
+        if ((u16)(SysTick_GetTick() - g_jog_tick) < 100)
+            break;
+        Motor_WriteReg(REG_TARGET, 8, g_jog_buf);
+        g_jog_act   = 0;
+        g_jog_phase = 0;
+        break;
+    }
+}
+
+/**
  * @brief 以指定速度运行到目标位置
  * @param speed_hz 运行速度 (Hz)，建议先小值(10)验证，再调到 50
  * @param pos_deg  目标位置 (度)，建议为当前位置 ±30 以内
@@ -388,6 +475,8 @@ u8 Motor_GetPosition(float *pos)
         return 0;
     if (pos)
         *pos = Motor_LittleToFloat(buf + 16);
+    g_last_pos        = Motor_LittleToFloat(buf + 16);
+    g_last_pos_valid  = 1;
     return 1;
 }
 
@@ -407,6 +496,8 @@ u8 Motor_GetPosSpeed(float *pos, float *spd)
         *pos = Motor_LittleToFloat(buf + VFD_BLOCK_POS_OFF);
     if (spd)
         *spd = Motor_LittleToFloat(buf + VFD_BLOCK_SPEED_OFF);
+    g_last_pos        = Motor_LittleToFloat(buf + VFD_BLOCK_POS_OFF);
+    g_last_pos_valid  = 1;
     return 1;
 }
 /**
@@ -559,5 +650,7 @@ u8 Motor_AsyncPollPosSpeed(float *pos, float *spd)
         *pos = Motor_LittleToFloat(buf + VFD_BLOCK_POS_OFF);
     if (spd)
         *spd = Motor_LittleToFloat(buf + VFD_BLOCK_SPEED_OFF);
+    g_last_pos        = Motor_LittleToFloat(buf + VFD_BLOCK_POS_OFF);
+    g_last_pos_valid  = 1;
     return 1;
 }

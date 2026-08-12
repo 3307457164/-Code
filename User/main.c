@@ -103,6 +103,7 @@ void main()
             SM_Run();
         }
         SM_Poll();            /* 每圈推进异步读（非阻塞） */
+        Motor_JogPoll();      /* 每圈推进非阻塞点动命令序列（非阻塞） */
         delay_ms(1);
         
     }

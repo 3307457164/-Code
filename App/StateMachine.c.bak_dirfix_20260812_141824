@@ -1,0 +1,124 @@
+#include "StateMachine.h"
+#include "StateMachine_Work.h"
+#include "StateMachine_Setup.h"
+#include "StateMachine_Running.h"
+#include "StateMachine_Learn.h"
+
+#define EVENT_QUEUE_SIZE 16
+Queue_t event_queue;
+static AppEvent_t event_buf[EVENT_QUEUE_SIZE]; 
+
+/* ── 全局当前状态 ── */
+static AppState_t g_cur_state;
+
+/* ── 转换表 ── */
+const TransItem_t code g_trans_table[] = {
+    /* ──── Work 态 ──── */
+    {STATE_WORK,    EVENT_KEY_UP,           Running_StartOpen},
+    {STATE_WORK,    EVENT_KEY_DOWN,         Running_StartClose},
+    {STATE_WORK,    EVENT_KEY_RETURN,       Work_OnReturn},
+    {STATE_WORK,    EVENT_KEY_CONFIRM,      Work_OnConfirm},
+    {STATE_WORK,    EVENT_PASSWORD_OK,      Work_OnPwdOk},
+    {STATE_WORK,    EVENT_CONFIRM_LONG,     Work_OnConfirmLong},
+
+    /* ──── Running 态 ──── */
+    {STATE_RUNNING, EVENT_KEY_RETURN,       Running_OnReturn},
+    {STATE_RUNNING, EVENT_RUN_COMPLETE,     Running_OnComplete},
+    {STATE_RUNNING, EVENT_KEY_UP,           Running_StartOpen},
+    {STATE_RUNNING, EVENT_KEY_DOWN,         Running_StartClose},
+
+    /* ──── Setup 态 ──── */
+    {STATE_SETUP,   EVENT_KEY_UP,           Setup_OnKeyUp},
+    {STATE_SETUP,   EVENT_KEY_DOWN,         Setup_OnKeyDown},
+    {STATE_SETUP,   EVENT_KEY_CONFIRM,      Setup_OnConfirm},
+    {STATE_SETUP,   EVENT_KEY_RETURN,       Setup_OnBack},
+    {STATE_SETUP,   EVENT_CONFIRM_LONG,     Setup_OnSaveLong},
+    {STATE_SETUP,   EVENT_KEY_UP_PRESS,     Setup_JogUp},
+    {STATE_SETUP,   EVENT_KEY_DOWN_PRESS,   Setup_JogDn},
+    {STATE_SETUP,   EVENT_KEY_UP_RELEASE,   Setup_JogStop},
+    {STATE_SETUP,   EVENT_KEY_DOWN_RELEASE, Setup_JogStop},
+
+    /* ──── Learn 态 ──── */
+    {STATE_LEARN,   EVENT_KEY_UP,           Learn_OnKeyUp},
+    {STATE_LEARN,   EVENT_KEY_DOWN,         Learn_OnKeyDown},
+    {STATE_LEARN,   EVENT_KEY_CONFIRM,      Learn_OnConfirm},
+    {STATE_LEARN,   EVENT_KEY_RETURN,       Learn_OnBack},
+    {STATE_LEARN,   EVENT_CONFIRM_LONG,     Learn_OnConfirmLong},   /* 配对列表：长按确认删除 */
+};
+
+/* 进入函数表：下标 = 状态枚举值；0 = 无进入动作
+ * 必须放 code 区！函数指针数组放 xdata 一样会掉进"不初始化"的坑 */
+StateEntry_t code g_state_entry[] = {
+    Work_Entry,        /* STATE_WORK    = 0 */
+    Running_Entry,     /* STATE_RUNNING = 1 */
+    Setup_Init,        /* STATE_SETUP   = 2 */
+    Learn_Init,                 /* STATE_LEARN   = 3 */
+};
+
+#define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
+
+/* 进入指定状态：统一触发进入动作（新状态必须非空） */
+static void SM_EnterState(AppState_t state)
+{
+    if (g_state_entry[state])
+        g_state_entry[state]();
+}
+
+/* ── 初始化 ── */
+/* ── 读当前状态（供 Work/Running 实时刷新函数判断用） ── */
+AppState_t SM_GetState(void)
+{
+    return g_cur_state;
+}
+void SM_Init(void)
+{
+    Queue_Init(&event_queue,(u8*)event_buf,EVENT_QUEUE_SIZE);
+    g_cur_state = STATE_WORK;
+    SM_EnterState(g_cur_state);
+}
+
+/* ── 调度引擎 ── */
+/* 引擎：从队列取一个事件再查表 */
+void SM_Run(void)
+{
+    AppEvent_t event;
+    u8 i;
+
+    if (! Dequeue(&event_queue,(u8*)&event))return;//取事件出来执行
+    if (event == EVENT_NONE) return;
+    for (i = 0; i < TRANS_TABLE_SIZE; i++)
+    {
+        if (g_trans_table[i].cur_state == g_cur_state && g_trans_table[i].event == event)
+        {
+            AppState_t new_state = g_trans_table[i].action();//C隐式写法 等价于new_state = (*(g_trans_table[i].action))();   /* 显式版 */
+            if (new_state != g_cur_state)//状态改变
+            {
+                g_cur_state = new_state;
+                SM_EnterState(g_cur_state);
+            }
+            return;
+        }
+    }
+}
+
+/* 100ms 心跳：Work/Running 态发起一次异步读（不阻塞主循环） */
+void SM_Refresh_100ms(void)
+{
+    if (g_cur_state == STATE_WORK || g_cur_state == STATE_RUNNING)
+        Motor_AsyncReadPosSpeed();
+}
+
+/* 主循环每圈调用：推进异步读，读完成即刷新角度/速度显示 */
+void SM_Poll(void)
+{
+    float raw, spd;
+
+    if (g_cur_state != STATE_WORK && g_cur_state != STATE_RUNNING)
+        return;
+
+    if (Motor_AsyncPollPosSpeed(&raw, &spd))
+    {
+        Work_ShowAngle(AngleDisp_Update(AngleUpdate(raw), spd));   /* 显示用假角度(限速平滑)，内部还用真实角度 */
+        Work_ShowSpeed((u16)(spd < 0.0f ? -spd : spd));   /* 速度显示绝对值，方向看箭头 */
+    }
+}

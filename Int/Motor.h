@@ -48,7 +48,9 @@ u8    Motor_WriteReg(u8 reg, u8 len, u8 *dat);       /* 写寄存器（发完即成功，不
 u8    Motor_ReadReg(u8 reg, u8 len, u8 *dat);        /* 读寄存器（含 CRC 校验） */
 void  Motor_SetMode(u8 mode);                        /* 设置控制模式 */
 void  Motor_Stop(void);                              /* 停机（无延时版） */
-void  Motor_Jog(u8 dir);                             /* 点动：持续转/停（无延时） */
+void  Motor_Jog(u8 dir);                             /* 点动：持续转/停（阻塞版，仅参考） */
+void  Motor_JogStart(u8 dir);                        /* 非阻塞点动：按下/松开只记方向 */
+void  Motor_JogPoll(void);                           /* 主循环每圈调用：推进点动命令序列 */
 u8    Motor_RunToPos(float speed_hz, float pos_deg); /* 以指定速度运行到目标位置 */
 u8    Motor_GetPosition(float *pos);                 /* 读当前位置 (度) */
 u8 Motor_GetPosSpeed(float *pos, float *spd);
