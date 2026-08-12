@@ -4,6 +4,7 @@
 #include "Motor.h"
 #include "Param.h"
 #include "Angle.h"
+#include "SysTick.h"
 
 /* ---- 菜单项类型 ---- */
 #define SETUP_ITEM_NUM    0
@@ -40,6 +41,7 @@ static const SetupItem_t code g_setup_menu[] = {
 #define SETUP_ROW_H       16               /* 8x16 行高 */
 #define SETUP_LIST_Y      16               /* 列表起始 Y（标题占 16px） */
 #define SETUP_HL_STEP     4                /* 每帧滑 4px，一行 4 帧滑完 */
+#define SETUP_ANGLE_READ_MS 300  /* 角度异步读发起节流：10Hz 点动 1.5°/s，300ms 一拍走 0.45°，1° 粒度留 2 倍余量 */
 
 /* ---- 编辑子界面 ---- */
 #define SETUP_MODE_MENU  0
@@ -58,6 +60,7 @@ static u8 g_setup_mode  = SETUP_MODE_MENU;   /* 菜单/编辑 */
 static u8 g_edit_item   = 0;                 /* 正在编辑的菜单项 */
 static u8 g_save_show   = 0;                 /* 显示"保存"中 */
 static u8 g_save_tick   = 0;
+static u16 g_angle_read_tick = 0;  /* 角度读发起节流时刻（xdata 初值无效，Setup_DrawEdit 里重赋） */
 
 /* ---- 方向选择框状态 ---- */
 #define ARROW_UP_X    32               /* 上行三角 X（左） */
@@ -305,7 +308,7 @@ static void Setup_DrawEdit(void)
     u32 lim;
 
     Motor_GetPosition(&pos);
-    ang = AngleUpdate(pos);                 /* 连续角度（原始值每 22.5° 跳变） */
+    ang = AngleDisp_Update(AngleUpdate(pos));  /* 显示角度：限速平滑追踪真实角度 */
 
     if (g_edit_item == 0)
         lim = (u32)(g_lim_up + 0.5f);
@@ -326,6 +329,7 @@ static void Setup_DrawEdit(void)
 
     OLED_UpdateArea(0, 0, 128, 64);
     g_frame_oldx = g_frame_x;
+    g_angle_read_tick = (u16)(SysTick_GetTick() - SETUP_ANGLE_READ_MS);  /* 首拍立即发起异步读 */
 }
 
 /* ---- 编辑界面 8ms 心跳：保存提示 + 速度滚动 + 方向框滑动 + 角度刷新 ---- */
@@ -388,23 +392,26 @@ static void Setup_EditTick(void)
         OLED_ShowImage(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowDnIcon);
         OLED_DrawRect(g_frame_x, FRAME_Y, FRAME_SIZE, FRAME_SIZE, OLED_UNFILLED);
         OLED_UpdateArea(x0, FRAME_Y, w, FRAME_SIZE);
-        return;
+        /* 不 return：点动方向框滑动中也要继续刷新当前角度，否则显示停在进入时的初值 */
     }
 
-    /* 角度刷新：非阻塞异步读，读完成立即刷"当前角度"并接着发起下一轮；
-     * 空闲（含被写命令取消/超时失败）时下一拍自动重发，刷新间隔不再抖 */
+    /* 角度刷新：非阻塞异步读，读完成立即刷"当前角度"；
+     * 发起节流 SETUP_ANGLE_READ_MS：成功/超时/失败后都等满节流周期再发下一轮，
+     * 避免 34ms 背靠背轰炸 VFD（读太频繁会让 VFD 忙时应答延迟被拉到秒级，
+     * 叠加超时丢弃+迟到应答混入下一轮，就是"卡几秒再跳好几度"的根源）。 */
     {
         float raw, spd;
 
         if (Motor_AsyncPollPosSpeed(&raw, &spd))
         {
-            OLED_ShowNum(80, 16, (u32)(AngleUpdate(raw) + 0.5f), 3, OLED_8X16);
+            OLED_ShowNum(80, 16, (u32)(AngleDisp_Update(AngleUpdate(raw)) + 0.5f), 3, OLED_8X16);
             OLED_UpdateArea(80, 16, 24, 16);
-            Motor_AsyncReadPosSpeed();          /* 读完成立即发起下一轮 */
         }
-        else if (!Motor_AsyncBusy())
+        if (!Motor_AsyncBusy() &&
+            (u16)(SysTick_GetTick() - g_angle_read_tick) >= SETUP_ANGLE_READ_MS)
         {
-            Motor_AsyncReadPosSpeed();          /* 空闲：重新发起 */
+            g_angle_read_tick = SysTick_GetTick();
+            Motor_AsyncReadPosSpeed();          /* 节流到点才发起（成功与重试共用） */
         }
     }
 }
@@ -623,4 +630,3 @@ AppState_t Setup_OnSaveLong(void)
     OLED_UpdateArea(0, 0, 128, 64);
     return STATE_SETUP;
 }
-

@@ -24,7 +24,7 @@
 #define REG_CUR_POSITION    0x20    /* 当前位置 (float32, 度) */
 /* 注：通用版协议 0x2C(目标速度+位置)/0x30(目标位置) 在本 VFD 上写无效，
  *     保留仅为参考，勿用于运行控制 */
-#define VFD_BLOCK_SPEED_OFF  0      /* 速度 float32（显示不对就改成 4 再试） */
+#define VFD_BLOCK_SPEED_OFF  4      /* 速度 float32（实测在块内偏移 4，点动 10Hz 读回 -10.0） */
 #define VFD_BLOCK_POS_OFF   16      /* 位置 float32（实测可用） */
 
 /* ---- 运行模式 ---- */
@@ -38,6 +38,9 @@
 
 /* ---- 响应超时 (ms) ---- */
 #define MOTOR_RESP_TIMEOUT  50
+#define MOTOR_ASYNC_DRAIN_MS 15   /* 异步读排空：距最后一次写帧发完 >=15ms 才发读帧（不够可调20） */
+#define MOTOR_ASYNC_RESP_TIMEOUT 1000 /* 异步读应答超时：放宽到 1s，迟到应答不再被丢/混入下一轮（阻塞读仍用 50ms） */
+#define MOTOR_ASYNC_IDLE_MS 40   /* 异步读字节间空闲超时：收到首字节后 40ms 无新字节=半截/垃圾帧，快速放弃；也用作发帧前线路安静判定 */
 
 /* ---- 公开接口 ---- */
 void  Motor_Init(void);                              /* 初始化 UART2 (P1.0/P1.1, 9600) */

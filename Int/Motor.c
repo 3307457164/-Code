@@ -15,13 +15,16 @@
 #include "SysTick.h"
 
 /* ---- 异步读状态：主循环协作式，不阻塞 ----
- * 阶段0：等 5ms 排空上一写应答 -> 阶段1：发读帧 -> 之后每圈查 RX_Cnt，
- * 收完做 CRC 校验再解析。VFD 不应答时 50ms 超时自动放弃。 */
+ * 阶段0：等 5ms 基本节奏 + 写应答排空(15ms) + 线路安静(40ms) -> 发读帧 -> 每圈查 RX_Cnt，
+ * 收完做 CRC 校验再解析。首字节后 40ms 断流=垃圾帧快速放弃；整读无应答 1s 超时。 */
 static u8  g_async_act;
 static u8  g_async_reg;
 static u8  g_async_len;
 static u8  g_async_phase;      /* 0=等排空 1=已发送等在收 */
 static u16 g_async_tick;
+static u16 g_last_write_tick;   /* 最近一次写命令帧发完的时刻(SysTick)，供异步读排空判断 */
+static u16 g_async_rx_cnt;     /* 最近见到的 RX_Cnt（阶段0排空/阶段1空闲超时共用） */
+static u16 g_async_rx_tick;    /* RX_Cnt 最近一次变化时刻 */
 
 /**
  * @brief CRC8 校验（多项式 0x31，初值 0xFF，左移）
@@ -171,6 +174,13 @@ void Motor_Init(void)
 
     /* 4. 开启 UART2 接收中断 */
     IE2 |= 0x01;
+
+    /* 5. 异步读状态显式清零（大模式 xdata 不自动初始化） */
+    g_async_act   = 0;
+    g_async_phase = 0;
+    g_last_write_tick = 0;
+    g_async_rx_cnt   = 0;
+    g_async_rx_tick  = 0;
 }
 
 /**
@@ -215,6 +225,7 @@ u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
     while (!(S2CON & 0x02));
     S2CON &= ~0x02;
 
+    g_last_write_tick = SysTick_GetTick();   /* 记下写帧发完时刻：异步读据此等写应答排空 */
     return 1;   /* 发完即成功；下一次读命令前的 DrainRx 会吃掉应答 */
 }
 
@@ -414,6 +425,8 @@ u8 Motor_AsyncRead(u8 reg, u8 len)
     g_async_len   = len;
     g_async_phase = 0;
     g_async_tick  = SysTick_GetTick();
+    g_async_rx_cnt   = 0;
+    g_async_rx_tick  = SysTick_GetTick();
     return 1;
 }
 
@@ -429,12 +442,27 @@ u8 Motor_AsyncPoll(u8 *dat)
     if (!g_async_act)
         return 0;
 
-    /* 阶段0：等上一写应答排空（2字节≈3ms，给5ms）后发读帧 */
+    /* 阶段0：等上一写应答排空 + 线路安静后发读帧。
+     * 排空从【最后一次写帧发完】起算(>=MOTOR_ASYNC_DRAIN_MS)：点动连发4次写，应答8字节约8.3ms+处理延时，
+     * 若只按发起时刻等5ms，应答没到齐就被清，残留字节混进应答->CRC失败整帧丢弃->下一轮重试(角度刷新偶发卡顿)。
+     * 线路安静判定：残留/迟到字节还在收(40ms内RX_Cnt还在涨)就继续等，防迟到应答混进下一轮被当新数据。 */
     if (g_async_phase == 0)
     {
-        if ((u16)(SysTick_GetTick() - g_async_tick) < 5)
+        u16 now = SysTick_GetTick();
+        if ((u16)(now - g_async_tick) < 5)                         /* 基本节奏 */
             return 0;
+        if ((u16)(now - g_last_write_tick) < MOTOR_ASYNC_DRAIN_MS) /* 写应答排空 */
+            return 0;
+        if (COM2.RX_Cnt != g_async_rx_cnt)                         /* 还有字节在进：刷新安静基准 */
+        {
+            g_async_rx_cnt  = COM2.RX_Cnt;
+            g_async_rx_tick = now;
+        }
+        if (COM2.RX_Cnt > 0 && (u16)(now - g_async_rx_tick) < MOTOR_ASYNC_IDLE_MS)
+            return 0;                                              /* 线路未安静：继续排空 */
         g_async_phase = 1;
+        g_async_rx_cnt  = 0;
+        g_async_rx_tick = now;                                     /* 阶段1空闲基准：等首字节 */
 
         COM2.RX_Cnt = 0;
         frame[0] = VFD_ADDR_READ;
@@ -455,13 +483,28 @@ u8 Motor_AsyncPoll(u8 *dat)
         return 0;
     }
 
-    /* 阶段1：等应答收完（UART2 中断填缓冲，这里不阻塞） */
+    /* 阶段1：等应答收完（UART2 中断填缓冲，这里不阻塞）。
+     * 字节间空闲超时：收到首字节后 40ms 无新字节=半截/垃圾帧，快速放弃重试；
+     * 首字节都等不到才走 1s 总超时（VFD 忙时应答可能晚到，不轻易丢）。 */
     if (COM2.RX_Cnt < (u16)(g_async_len + 2))
     {
-        if ((u16)(SysTick_GetTick() - g_async_tick) > MOTOR_RESP_TIMEOUT)
+        u16 now = SysTick_GetTick();
+        if (COM2.RX_Cnt != g_async_rx_cnt)                         /* 有新字节：刷新空闲基准 */
         {
-            g_async_act = 0;               /* 超时放弃，下个周期重试 */
+            g_async_rx_cnt  = COM2.RX_Cnt;
+            g_async_rx_tick = now;
+        }
+        if (COM2.RX_Cnt > 0 && (u16)(now - g_async_rx_tick) >= MOTOR_ASYNC_IDLE_MS)
+        {
+            g_async_act = 0;               /* 半截/垃圾帧：字节间断流超时，快速放弃 */
             COM2.RX_Cnt = 0;
+            g_async_rx_cnt = 0;
+        }
+        else if ((u16)(now - g_async_tick) > MOTOR_ASYNC_RESP_TIMEOUT)
+        {
+            g_async_act = 0;               /* 整读无应答超时，下个周期重试 */
+            COM2.RX_Cnt = 0;
+            g_async_rx_cnt = 0;
         }
         return 0;
     }
@@ -471,6 +514,7 @@ u8 Motor_AsyncPoll(u8 *dat)
     if (rlen != g_async_len || rx_crc != RX2_Buffer[rlen + 1])
     {
         g_async_act = 0;                   /* 长度/CRC 错，丢弃 */
+        g_async_rx_cnt = 0;
         COM2.RX_Cnt = 0;
         return 0;
     }

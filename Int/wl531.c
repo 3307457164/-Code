@@ -14,6 +14,7 @@
 
 /* ---- 虚拟键参数（10ms 扫描） ---- */
 #define RC_RELEASE_US   400000    /* 无新帧 400ms 判松开（必须大于码流组间隔上限，遥控按住偶发超 150ms 会被误判松开→点动启停） */
+#define RC_LEARN_DEDUP_US 150000  /* 学习模式按住去重 150ms（7d9ffdb 配对调试成功的参数）：若用 RC_RELEASE_US(400ms) 会把按住重复帧全滤掉，长按累计永远到不了 3s */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
 
 /* 各按键对应的 KeyEvent（与 Key.h 枚举值一致） */
@@ -199,7 +200,7 @@ Wl531_Result Wl531_GetLearnCode(void)
         u16 now = g_tick;
 
         /* 按住去重：距上一有效帧 <150ms 视为同一次按住的重复帧，丢弃 */
-        if (Wl531_TickDelta(now, g_rc_frame_tick) >= (RC_RELEASE_US / 50))
+        if (Wl531_TickDelta(now, g_rc_frame_tick) >= (RC_LEARN_DEDUP_US / 50))
         {
             result.value    = g_buf;
             result.valid    = 1;

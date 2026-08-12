@@ -16,4 +16,8 @@
 void  AngleInit(float raw_deg);    /* 初始化: 记录当前原始读数, 角度从 0 开始累计 */
 float AngleUpdate(float raw_deg);  /* 更新: 喂一拍原始读数, 返回 0~360 连续角度 */
 
+/* ---- 显示角度（假显示层）: 向真实角度限速追踪, OLED 用这个 ---- */
+void  AngleDisp_Init(float real_deg);                  /* 显示基准 = 当前真实角度 */
+float AngleDisp_Update(float real_deg);                /* 每拍调用, 返回显示角度 (0~360) */
+
 #endif

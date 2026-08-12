@@ -118,7 +118,7 @@ void SM_Poll(void)
 
     if (Motor_AsyncPollPosSpeed(&raw, &spd))
     {
-        Work_ShowAngle(AngleUpdate(raw));
+        Work_ShowAngle(AngleDisp_Update(AngleUpdate(raw)));   /* 显示用假角度(限速平滑)，内部还用真实角度 */
         Work_ShowSpeed((u16)(spd < 0.0f ? -spd : spd));   /* 速度显示绝对值，方向看箭头 */
     }
 }
