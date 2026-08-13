@@ -11,11 +11,14 @@
 #include "Wl531.h"
 #include "Key.h"
 #include "RcPair.h"
+#include <stdio.h>
 
 /* ---- 虚拟键参数（10ms 扫描） ---- */
 #define RC_RELEASE_US   400000    /* 无新帧 400ms 判松开（必须大于码流组间隔上限，遥控按住偶发超 150ms 会被误判松开→点动启停） */
+#define RC_SHORT_US     100000    /* 短按判定：无新帧 100ms 出 SHORT（导航/滚轮快速响应；按住断流连发也走这里，确认键除外） */
 #define RC_LEARN_DEDUP_US 150000  /* 学习模式按住去重 150ms（7d9ffdb 配对调试成功的参数）：若用 RC_RELEASE_US(400ms) 会把按住重复帧全滤掉，长按累计永远到不了 3s */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
+#define RC_DEBUG 1   /* 1=打印虚拟键事件流(RC P/S/R/L/F) 0=关 */
 
 /* 各按键对应的 KeyEvent（与 Key.h 枚举值一致） */
 static const u8 code g_rc_press_evt[4] = {
@@ -41,6 +44,7 @@ static u8                   g_rc_pressed;          /* 虚拟键：有键按住 */
 static u8                   g_rc_key;              /* 按住键序号 0..3 */
 static u16                  g_rc_press_tick;      /* 按下时刻（50us 单位，真实时间） */
 static u8                   g_rc_long_done;        /* 长按已触发 */
+static u8                   g_rc_short_done;       /* 本段已出过 SHORT：一次按键只出一个，防重复触发 */
 static u8                   g_learn_mode;          /* 1=学习模式 */
 
 /**
@@ -89,6 +93,7 @@ void Wl531_Init(void)
     g_rc_press_tick = 0;
     g_rc_long_done  = 0;
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
+    g_rc_short_done = 0;
     g_learn_mode    = 0;
 }
 
@@ -176,7 +181,10 @@ Wl531_Result Wl531_GetCode(void)
         {
             result.value    = g_buf;
             result.valid    = 1;
-            g_rc_frame_tick = g_tick;   /* 记最近有效帧时间（判松开用） */
+            /* 只有匹配帧刷新"判松"时间：任何帧都刷新会把 400ms 判松无限推迟，
+             * 快速连按（间隔 400ms+）第二下起全被当同键重复帧吞掉（丢事件）。
+             * 偶发丢一帧导致提前判松也无妨：松开路径有 g_rc_short_done 守卫，不会补发 SHORT。 */
+            g_rc_frame_tick = g_tick;
         }
         g_done  = 0;
         g_state = WL531_STATE_IDLE;
@@ -228,9 +236,20 @@ void Wl531_SetLearnMode(u8 on)
     g_rc_pressed    = 0;
     g_rc_key        = 0;
     g_rc_press_tick = 0;
+    g_rc_short_done = 0;
     g_rc_long_done  = 0;
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
 }
+
+/* 调试打印：ev=P/S/R/L/F（按下/短按/松开/长按/有效帧），v=毫秒（S/R 为无帧间隔） */
+#if RC_DEBUG
+static void RcDbg(char ev, u8 key, u16 v)
+{
+    printf("RC %c k%u v%u\r\n", ev, (u16)key, v);
+}
+#else
+#define RcDbg(ev, key, v)
+#endif
 
 /**
  * @brief 虚拟键 10ms 扫描：一次点按只出一组按键事件
@@ -240,21 +259,41 @@ void Wl531_Key_Scan_10ms(void)
 {
     Wl531_Result res;
     u8 key;
+    u16 gap;
 
-    if (g_learn_mode)
+    if (g_learn_mode)//学习模式下直接退出
         return;
 
-    /* 已按住：先判超时松开，再按扫描周期累计长按计时 */
+    /* 已按住：先判短按/长按/完全松开 */
     if (g_rc_pressed)
     {
-        if (Wl531_TickDelta(g_tick, g_rc_frame_tick) >= (RC_RELEASE_US / 50))
+        gap = Wl531_TickDelta(g_tick, g_rc_frame_tick);
+
+        /* 完全松开（点动停）：400ms 必须大于按住偶发断流上限，防误停。
+         * 非确认键的 SHORT 已由 100ms 快速路径发出（g_rc_short_done=1），
+         * 松开时只补 RELEASE，不能再发 SHORT，否则一次按键会触发两次。 */
+        if (gap >= (RC_RELEASE_US / 50))
         {
-            /* 松开：出 SHORT（未长按）-> RELEASE */
-            if (!g_rc_long_done)
+            if (!g_rc_long_done && !g_rc_short_done)
+            {
                 Key_Inject(g_rc_short_evt[g_rc_key]);
+                RcDbg('S', g_rc_key, (u16)(gap / 20));
+            }
             Key_Inject(g_rc_release_evt[g_rc_key]);
-            g_rc_pressed = 0;
+            RcDbg('R', g_rc_key, (u16)(gap / 20));
+            g_rc_pressed    = 0;
+            g_rc_short_done = 0;
             return;
+        }
+
+        /* 短按快速响应：非确认键断流 100ms 即出 SHORT（导航/滚轮不等松开）；
+         * 确认键长按=保存，SHORT 必须走 400ms 松开路径，防长按误进菜单 */
+        if (!g_rc_short_done && g_rc_key != RC_KEY_CONFIRM &&
+            gap >= (RC_SHORT_US / 50))
+        {
+            g_rc_short_done = 1;
+            Key_Inject(g_rc_short_evt[g_rc_key]);
+            RcDbg('S', g_rc_key, (u16)(gap / 20));
         }
 
         /* 长按按真实时间计（50us 单位）：KEY_LONG_TIME(200)=2 秒，主循环卡不卡都准 */
@@ -263,6 +302,7 @@ void Wl531_Key_Scan_10ms(void)
         {
             g_rc_long_done = 1;          /* 长按到达阈值立即触发 */
             Key_Inject(KEY_CONFIRM_LONG);
+            RcDbg('L', g_rc_key, (u16)(g_tick / 20));
         }
     }
 
@@ -273,6 +313,7 @@ void Wl531_Key_Scan_10ms(void)
     key = RcPair_Match(res.value);
     if (key == 0xFF)
         return;
+    RcDbg('F', key, (u16)(g_tick / 20));
 
     if (!g_rc_pressed)
     {
@@ -281,22 +322,32 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_key        = key;
         g_rc_press_tick = g_tick;
         g_rc_long_done  = 0;
+        g_rc_short_done = 0;
         Key_Inject(g_rc_press_evt[key]);
+        RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
     else if (key == g_rc_key)
     {
-        /* 同一键重复帧：按住中，忽略（防一次按键解码多次） */
+        /* 同键重复帧：按住中一律忽略（不重新武装 SHORT）。
+         * 遥控一次按键常连发多段码，段间间隔可能 >100ms，若重新武装会让
+         * 一次按键触发两次 SHORT；与物理键"按住不重复触发"语义一致。 */
     }
     else
     {
         /* 按住中换键（异常）：先松开旧键再按新键 */
-        if (!g_rc_long_done)
+        if (!g_rc_long_done && !g_rc_short_done)
+        {
             Key_Inject(g_rc_short_evt[g_rc_key]);
+            RcDbg('S', g_rc_key, (u16)(gap / 20));
+        }
         Key_Inject(g_rc_release_evt[g_rc_key]);
+        RcDbg('R', g_rc_key, (u16)(gap / 20));
         g_rc_pressed    = 1;
         g_rc_key        = key;
         g_rc_press_tick = g_tick;
         g_rc_long_done  = 0;
+        g_rc_short_done = 0;
         Key_Inject(g_rc_press_evt[key]);
+        RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
 }
