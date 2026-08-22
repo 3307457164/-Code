@@ -26,8 +26,8 @@ static void Work_DrawMain(void)
     OLED_ShowString(0, 16, (char *)(g_lang_cn ? "上限角:" : "Upper:"), OLED_8X16);
     OLED_ShowString(0, 32, (char *)(g_lang_cn ? "下限角:" : "Lower:"), OLED_8X16);
     Work_DrawBottom();
-    OLED_ShowFloatNum(56, 16, g_lim_up, 3, 1, OLED_6X8);
-    OLED_ShowFloatNum(56, 32, g_lim_dn, 3, 1, OLED_6X8);
+    OLED_ShowFloatNum(56, 16, g_lim_up, 3, 1, OLED_8X16);
+    OLED_ShowFloatNum(56, 32, g_lim_dn, 3, 1, OLED_8X16);
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -44,8 +44,8 @@ void Work_ShowAngle(float ang)
     if (SM_GetState() != STATE_WORK && SM_GetState() != STATE_RUNNING)
         return;
 
-    OLED_ShowFloatNum(40, 48, ang, 3, 1, OLED_6X8);
-    OLED_UpdateArea(40, 48, 30, 8);
+    OLED_ShowFloatNum(40, 48, ang, 3, 1, OLED_8X16);
+    OLED_UpdateArea(40, 48, 30, 16);
 }
 
 /* ---- 实时显示速度 ---- */
@@ -54,7 +54,7 @@ void Work_ShowSpeed(u16 speed)
     if (SM_GetState() != STATE_WORK && SM_GetState() != STATE_RUNNING)
         return;
 
-    OLED_ShowNum(110, 48, speed, 3, OLED_6X8);
+    OLED_ShowNum(110, 48, speed, 3, OLED_8X16);
     OLED_UpdateArea(110, 48, 18, 8);
 }
 

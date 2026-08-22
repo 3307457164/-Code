@@ -11,14 +11,14 @@
 #include "wl531.h"
 #include "Wtn6170.h"
 #include "Motor.h"
-#include "Angle.h"
 #include "SysTick.h"
 #include "StateMachine.h"
 #include "StateMachine_Setup.h"
 #include "StateMachine_Work.h"
 #include "StateMachine_Learn.h"     
 #include "RcPair.h"        
-#include "Param.h"         
+#include "Param.h"    
+#include "Camera.h"     
 
 static u16 g_key_tick,g_statemachine_tick,g_anim_tick,g_pos_tick;
 
@@ -39,10 +39,16 @@ static AppEvent_t MapKeyToEvent(u8 key)
         default:                 return EVENT_NONE;
     }
 }
+
+static void CameraObstacle(void)//相机拍到障碍物回调函数(触发障碍物事件入队 状态机引擎取事件消费)
+{
+    if (SM_GetState() == STATE_RUNNING)
+    EnQueue(&event_queue, EVENT_CAMERA_OBSTACLE);
+}
+
+u8 dev_addr = 0;
 void main()
 {
-    u8 re_buf=0;
-    float init_pos;
     EAXSFR();
     g_key_tick = 0;
     g_statemachine_tick = 0;
@@ -53,10 +59,11 @@ void main()
     Wl531_Init();
     Key_Init();
     RcPair_Load();   /* 上电读配对表进 RAM */
-    Param_Load();
+    Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
     Motor_Init();
+    Camera_Init(CameraObstacle);
     SM_Init();
-    EA = 1;
+    EA = 1;                 
     printf("Init Succes\r\n");
     delay_ms(250);
     delay_ms(250);
@@ -70,15 +77,21 @@ void main()
     delay_ms(250);
     delay_ms(250);
     delay_ms(250);
-
+    
         /* 读设备地址 */
-    if (Motor_ReadReg(0x54, 1, &re_buf) > 0)printf("addr=%02bX, ", re_buf);
-    else printf("addr=FAIL, ");
-
-    if (Motor_GetPosition(&init_pos))AngleInit(init_pos);
+//    if (Motor_ReadReg(0x54, 1, &re_buf) > 0)printf("addr=%02bX, ", re_buf);
+//    else printf("addr=FAIL, ");
+    if (Motor_GetDeviceAddr(&dev_addr))
+        printf("addr=%02bX\r\n", dev_addr);
+    else
+        printf("addr=FAIL\r\n");
+    g_lim_up = 90.0f;
+    g_lim_dn = 0.0f;
+    g_run_spd = 50;
     while (1)
     {
-        if (SysTick_Timeout(&g_pos_tick,TASK_POS_100MS))//100ms轮询位置/速度
+        Camera_Scan();//摄像头检测是否有障碍物
+        if (SysTick_Timeout(&g_pos_tick,TASK_POS_100MS))//100ms轮询位置
         {
             SM_Refresh_100ms();
         }
@@ -103,7 +116,7 @@ void main()
             SM_Run();
         }
         SM_Poll();            /* 每圈推进异步读（非阻塞） */
-        Motor_JogPoll();      /* 每圈推进非阻塞点动命令序列（非阻塞） */
+        //Motor_JogPoll();      /* 每圈推进非阻塞点动命令序列（非阻塞） */
         delay_ms(1);
         
     }

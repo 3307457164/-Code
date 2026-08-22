@@ -14,5 +14,6 @@ AppState_t Running_OnReturn(void);     /* 停止：切停止界面（不切回主界面） */
 AppState_t Running_OnComplete(void); /* 电机到位：回主界面 */
 AppState_t Running_StartOpen(void);
 AppState_t Running_StartClose(void);
-
+AppState_t Running_OnCameraObstacle(void);   /* 摄像头急停：停电机并回 Work */
+void Running_OnPosUpdate(float raw);   /* 每读到一次位置就喂一次 */
 #endif

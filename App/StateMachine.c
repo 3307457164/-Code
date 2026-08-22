@@ -26,6 +26,7 @@ const TransItem_t code g_trans_table[] = {
     {STATE_RUNNING, EVENT_RUN_COMPLETE,     Running_OnComplete},
     {STATE_RUNNING, EVENT_KEY_UP,           Running_StartOpen},
     {STATE_RUNNING, EVENT_KEY_DOWN,         Running_StartClose},
+    {STATE_RUNNING, EVENT_CAMERA_OBSTACLE,  Running_OnCameraObstacle},
 
     /* ──── Setup 态 ──── */
     {STATE_SETUP,   EVENT_KEY_UP,           Setup_OnKeyUp},
@@ -52,7 +53,7 @@ StateEntry_t code g_state_entry[] = {
     Work_Entry,        /* STATE_WORK    = 0 */
     Running_Entry,     /* STATE_RUNNING = 1 */
     Setup_Init,        /* STATE_SETUP   = 2 */
-    Learn_Init,                 /* STATE_LEARN   = 3 */
+    Learn_Init,        /* STATE_LEARN   = 3 */
 };
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
@@ -101,24 +102,23 @@ void SM_Run(void)
     }
 }
 
-/* 100ms 心跳：Work/Running 态发起一次异步读（不阻塞主循环） */
-void SM_Refresh_100ms(void)
+void SM_Refresh_100ms(void)//100ms 心跳：Work/Running 态发起一次异步读（不阻塞主循环
 {
     if (g_cur_state == STATE_WORK || g_cur_state == STATE_RUNNING)
-        Motor_AsyncReadPosSpeed();
+        Motor_AsyncReadPos();
 }
 
-/* 主循环每圈调用：推进异步读，读完成即刷新角度/速度显示 */
+/* 主循环每圈调用：推进异步读，读完成即刷新角度显示 */
 void SM_Poll(void)
 {
-    float raw, spd;
+    float raw;
 
     if (g_cur_state != STATE_WORK && g_cur_state != STATE_RUNNING)
         return;
 
-    if (Motor_AsyncPollPosSpeed(&raw, &spd))
+    if (Motor_AsyncPollPos(&raw))
     {
-        Work_ShowAngle(AngleDisp_Update(AngleUpdate(raw)));   /* 显示用假角度(限速平滑)，内部还用真实角度 */
-        Work_ShowSpeed((u16)(spd < 0.0f ? -spd : spd));   /* 速度显示绝对值，方向看箭头 */
+        Work_ShowAngle(raw);
+        Running_OnPosUpdate(raw);   /* 新增：喂给 Running 做到位判断 */
     }
 }

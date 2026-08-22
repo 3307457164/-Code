@@ -10,9 +10,21 @@
 #include "StateMachine_Running.h"
 #include "StateMachine_Work.h"
 #include "OLED.h"
+#include "Param.h"
+#include "SysTick.h"
 
 /* 运行模式：Work_OnKeyUp/Work_OnKeyDown 进入前设置 */
 static u8 g_run_mode = RUN_MODE_OPEN;
+
+/* ---- 到位判定参数 ---- */
+#define RUN_POS_TOL_DEG     0.5f    /* 误差阈值，实际启停可放宽到 1.0 */
+#define RUN_POS_HOLD_CNT    3       /* 连续几次在阈值内才认为到位 */
+#define RUN_POS_TIMEOUT_MS  60000   /* 兜底超时：60 秒 */
+
+static u8    g_pos_run_act;      /* 1=正在等待到位 */
+static float g_pos_target;       /* 目标角度 */
+static u8    g_pos_arrive_cnt;   /* 连续到位计数 */
+static u16   g_pos_run_tick;     /* 启动时刻 */
 
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
 AppState_t Running_StartOpen(void)
@@ -20,8 +32,21 @@ AppState_t Running_StartOpen(void)
     if (g_run_mode != RUN_MODE_OPEN)
     {
         g_run_mode = RUN_MODE_OPEN;
-        Running_Entry();        /* 停止界面按上键：重画开门界面继续 */
+        Running_Entry();
     }
+
+    printf("OPEN spd=%u target=%ld.%u\r\n",
+           (u16)g_run_spd,
+           (long)(g_lim_up * 10.0f),
+           (u16)(g_lim_up * 10.0f) % 10);
+
+    g_pos_target     = g_lim_up;
+    g_pos_run_act    = 1;
+    g_pos_arrive_cnt = 0;
+    g_pos_run_tick   = SysTick_GetTick();
+
+    Motor_RunToPos(g_run_spd, g_pos_target);
+
     return STATE_RUNNING;
 }
 
@@ -31,8 +56,16 @@ AppState_t Running_StartClose(void)
     if (g_run_mode != RUN_MODE_CLOSE)
     {
         g_run_mode = RUN_MODE_CLOSE;
-        Running_Entry();        /* 停止界面按上键：重画开门界面继续 */
+        Running_Entry();        /* 停止界面按下键：重画关门界面继续 */
     }
+
+    g_pos_target     = g_lim_dn;
+    g_pos_run_act    = 1;
+    g_pos_arrive_cnt = 0;
+    g_pos_run_tick   = SysTick_GetTick();
+
+    Motor_RunToPos(g_run_spd, g_pos_target);
+
     return STATE_RUNNING;
 }
 
@@ -75,6 +108,8 @@ void Running_Entry(void)
  *         停止界面再按一次 -> 回主界面 */
 AppState_t Running_OnReturn(void)
 {
+    Motor_Stop();
+    g_pos_run_act = 0;
     if (g_run_mode != RUN_MODE_STOP)
     {
         g_run_mode = RUN_MODE_STOP;
@@ -87,8 +122,60 @@ AppState_t Running_OnReturn(void)
 /* 电机到位：开门/关门完成回主界面；停止界面忽略该事件 */
 AppState_t Running_OnComplete(void)
 {
+    g_pos_run_act = 0;
     if (g_run_mode == RUN_MODE_STOP)
         return STATE_RUNNING;
     return STATE_WORK;
+}
+
+AppState_t Running_OnCameraObstacle(void)
+{
+    g_pos_run_act = 0;
+    Motor_Stop();
+    return STATE_WORK;
+}
+
+void Running_OnPosUpdate(float raw)
+{
+    float diff;
+    u16 now;
+
+    if (!g_pos_run_act)
+        return;
+
+    now = SysTick_GetTick();
+
+    /* 超时兜底：60 秒没到位也停 */
+    if ((u16)(now - g_pos_run_tick) >= RUN_POS_TIMEOUT_MS)
+    {
+        g_pos_run_act = 0;
+        Motor_Stop();
+        EnQueue(&event_queue, EVENT_RUN_COMPLETE);
+        return;
+    }
+
+    /* 0~360 最短路径误差 */
+    diff = raw - g_pos_target;
+    if (diff > 180.0f)
+        diff -= 360.0f;
+    else if (diff < -180.0f)
+        diff += 360.0f;
+    if (diff < 0.0f)
+        diff = -diff;
+
+    if (diff <= RUN_POS_TOL_DEG)
+    {
+        g_pos_arrive_cnt++;
+        if (g_pos_arrive_cnt >= RUN_POS_HOLD_CNT)
+        {
+            g_pos_run_act = 0;
+            Motor_Stop();
+            EnQueue(&event_queue, EVENT_RUN_COMPLETE);
+        }
+    }
+    else
+    {
+        g_pos_arrive_cnt = 0;
+    }
 }
 

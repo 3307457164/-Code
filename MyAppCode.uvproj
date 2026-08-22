@@ -462,11 +462,6 @@
               <FilePath>.\Com\Debug.c</FilePath>
             </File>
             <File>
-              <FileName>Angle.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\Com\Angle.c</FilePath>
-            </File>
-            <File>
               <FileName>Queue.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Com\Queue.c</FilePath>
@@ -520,6 +515,11 @@
               <FileName>EEPROM.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Int\EEPROM.c</FilePath>
+            </File>
+            <File>
+              <FileName>Camera.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\Camera.c</FilePath>
             </File>
           </Files>
         </Group>

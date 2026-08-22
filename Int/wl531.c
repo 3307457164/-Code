@@ -18,7 +18,7 @@
 #define RC_SHORT_US     100000    /* 短按判定：无新帧 100ms 出 SHORT（导航/滚轮快速响应；按住断流连发也走这里，确认键除外） */
 #define RC_LEARN_DEDUP_US 150000  /* 学习模式按住去重 150ms（7d9ffdb 配对调试成功的参数）：若用 RC_RELEASE_US(400ms) 会把按住重复帧全滤掉，长按累计永远到不了 3s */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
-#define RC_DEBUG 1   /* 1=打印虚拟键事件流(RC P/S/R/L/F) 0=关 */
+#define RC_DEBUG 0   /* 1=打印虚拟键事件流(RC P/S/R/L/F) 0=关 */
 
 /* 各按键对应的 KeyEvent（与 Key.h 枚举值一致） */
 static const u8 code g_rc_press_evt[4] = {
@@ -126,7 +126,7 @@ void Wl531_Poll_50us(void)
             if (level == 1 &&
                 width >= (WL531_SYNC_MIN_US / 50) &&
                 width <= (WL531_SYNC_MAX_US / 50)) {
-                g_state     = WL531_STATE_SYNC;
+                g_state     = WL531_STATE_SYNC;   
                 g_buf       = 0;
                 g_bit_count = 0;
             }

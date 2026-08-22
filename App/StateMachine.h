@@ -4,7 +4,6 @@
 #include "Type_def.h"
 #include "Queue.h"
 #include "Motor.h"
-#include "Angle.h"
 
 /* ── 状态枚举 ── */
 typedef enum {
@@ -28,6 +27,7 @@ typedef enum {
     EVENT_KEY_DOWN_RELEASE,
     EVENT_PASSWORD_OK,
     EVENT_RUN_COMPLETE,
+    EVENT_CAMERA_OBSTACLE,
 } AppEvent_t;
 
 /* ── 转换表条目 ── */

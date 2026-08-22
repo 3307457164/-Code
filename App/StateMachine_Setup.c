@@ -3,7 +3,6 @@
 #include "Key.h"
 #include "Motor.h"
 #include "Param.h"
-#include "Angle.h"
 #include "SysTick.h"
 
 /* ---- 菜单项类型 ---- */
@@ -398,7 +397,7 @@ static void Setup_DrawEdit(void)
     u32 lim;
 
     if (g_edit_valid)
-        ang = AngleDisp_Update(g_edit_real);
+        ang = g_edit_real;
     else
         ang = 0.0f;    /* 还没读到真实角度：先显示 0，异步读成功后由 EditTick 刷新 */
 
@@ -493,16 +492,16 @@ static void Setup_EditTick(void)
      * 避免 34ms 背靠背轰炸 VFD（读太频繁会让 VFD 忙时应答延迟被拉到秒级，
      * 叠加超时丢弃+迟到应答混入下一轮，就是"卡几秒再跳好几度"的根源）。 */
     {
-        float raw, spd;
+        float raw;
 
-        if (Motor_AsyncPollPosSpeed(&raw, &spd))
+        if (Motor_AsyncPollPos(&raw))
         {
-            g_edit_real  = AngleUpdate(raw);   /* 缓存真实角度：保存/显示都用它 */
+            g_edit_real  = raw;   /* 缓存真实角度：保存/显示都用它 */
             g_edit_valid = 1;
         }
         if (g_edit_valid)
         {
-            u16 v = (u16)(AngleDisp_Update(g_edit_real) + 0.5f);
+            u16 v = (u16)(g_edit_real + 0.5f);
             if (v != g_edit_angle_shown)       /* 变了才刷屏 */
             {
                 g_edit_angle_shown = v;
@@ -514,7 +513,7 @@ static void Setup_EditTick(void)
             (u16)(SysTick_GetTick() - g_angle_read_tick) >= SETUP_ANGLE_READ_MS)
         {
             g_angle_read_tick = SysTick_GetTick();
-            Motor_AsyncReadPosSpeed();          /* 节流到点才发起（成功与重试共用） */
+            Motor_AsyncReadPos();          /* 节流到点才发起（成功与重试共用） */
         }
     }
 }

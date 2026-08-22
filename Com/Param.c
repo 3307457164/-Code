@@ -56,13 +56,18 @@ void Param_Load(void)
     u32 v;
 
     Eeprom_Read(EEPROM_ADDR_PARAM, b, 16);
-    if (b[0] != PARAM_MAGIC0 || b[1] != PARAM_MAGIC1 || b[15] != Param_Xor(b, 15))
-        return;                                /* 首次上电/校验失败：用默认值 */
-
-    v = (u32)b[2] | ((u32)b[3] << 8) | ((u32)b[4] << 16) | ((u32)b[5] << 24);
-    g_lim_up = *((float *)&v);
-    v = (u32)b[6] | ((u32)b[7] << 8) | ((u32)b[8] << 16) | ((u32)b[9] << 24);
-    g_lim_dn = *((float *)&v);
+    if (b[0] != PARAM_MAGIC0 || b[1] != PARAM_MAGIC1 ||
+        b[15] != Param_Xor(b, 15))
+    {
+        g_lim_up = DEFAULT_LIM_UP;
+        g_lim_dn = DEFAULT_LIM_DN;
+        g_slow_up_spd  = DEFAULT_SLOW_SPD;
+        g_slow_dn_spd  = DEFAULT_SLOW_SPD;
+        g_slow_up_dist = DEFAULT_SLOW_DIST;
+        g_slow_dn_dist = DEFAULT_SLOW_DIST;
+        g_run_spd      = DEFAULT_RUN_SPD;
+        return;
+    }
 
     /* 速度/距离字节：旧版本 EEPROM 预留区全 0，读回 0 视为无效，回默认值 */
     g_slow_up_spd  = (b[10] == 0) ? DEFAULT_SLOW_SPD  : b[10];
