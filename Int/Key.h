@@ -22,6 +22,9 @@
 #define KEY_DEBOUNCE_TICK  3
 #define KEY_LONG_TIME       200 //3000
 #define KEY_DOUBLE_15S     200
+#define KEY_REPEAT_START_TICK  38   /* 380ms 后开始重复 */
+#define KEY_RELEASE_LOCK_TICK 10    /* 松开后 100ms 内忽略新按下沿 */
+#define KEY_REPEAT_INTERVAL    8    /* 每 80ms 重复一次 */
 
 /* ═══════ 按键事件 ═══════ */
 typedef enum {
@@ -41,6 +44,8 @@ typedef enum {
     KEY_DOWN_RELEASE  = 13,
     KEY_RETURN_RELEASE= 14,
     KEY_CONFIRM_RELEASE=15,
+    KEY_UP_LONG        = 16,     /* 上键长按/按住重复 */
+    KEY_DOWN_LONG      = 17,     /* 下键长按/按住重复 */
 } KeyEvent;
 
 /**
@@ -68,5 +73,6 @@ void Key_ClearAll(void);
  * @brief 外部输入源注入按键事件（遥控器用），与物理按键进同一队列
  */
 void Key_Inject(u8 ev);
+
 
 #endif

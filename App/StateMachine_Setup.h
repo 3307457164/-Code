@@ -9,6 +9,8 @@ void Setup_AnimTick(void);      /* 动画帧：主循环每 ~8ms 调一次 */
 
 AppState_t Setup_OnKeyUp(void);
 AppState_t Setup_OnKeyDown(void);
+AppState_t Setup_OnKeyUpLong(void);
+AppState_t Setup_OnKeyDownLong(void);
 AppState_t Setup_OnConfirm(void);
 AppState_t Setup_OnBack(void);
 AppState_t Setup_OnSaveLong(void);   /* 编辑界面长按确认：保存 */

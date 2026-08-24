@@ -373,6 +373,23 @@ u8 Motor_RunToPos(float speed_hz, float pos_deg)
 }
 
 /**
+ * @brief 中途更新目标：只写 0x0C，不重新设模式
+ * @param speed_hz 新速度（开门为正，关门为负）
+ * @param pos_deg  目标位置（保持原目标不变）
+ */
+void Motor_UpdateTarget(float speed_hz, float pos_deg)
+{
+    u8 buf[8];
+
+    Motor_FloatToLittle(buf + 0, speed_hz);
+    Motor_FloatToLittle(buf + 4, pos_deg);
+
+    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
+    delay_ms(50);
+    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
+}
+
+/**
  * @brief 阻塞读当前位置
  */
 u8 Motor_GetPosition(float *pos)

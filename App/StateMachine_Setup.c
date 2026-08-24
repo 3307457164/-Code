@@ -26,6 +26,7 @@ typedef struct {
 } SetupItem_t;
 
 static const SetupItem_t code g_setup_menu[] = {
+    {"门高",         "DoorH",        SETUP_ITEM_NUM, SETUP_EDIT_HEIGHT},
     {"上限位角度",   "UpperLim",     SETUP_ITEM_NUM, SETUP_EDIT_ANGLE},
     {"下限位角度",   "LowerLim",     SETUP_ITEM_NUM, SETUP_EDIT_ANGLE},
     {"上缓行速度",   "UpSlowSpd",    SETUP_ITEM_NUM, SETUP_EDIT_SPEED},
@@ -33,9 +34,8 @@ static const SetupItem_t code g_setup_menu[] = {
     {"上缓行距离",   "UpSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_DIST},
     {"下缓行距离",   "DnSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_DIST},
     {"整体运行速度", "RunSpeed",     SETUP_ITEM_NUM, SETUP_EDIT_SPEED},
-		{"门高",         "DoorH",          SETUP_ITEM_NUM, SETUP_EDIT_HEIGHT},
-    {"语言切换",     "Language",     SETUP_ITEM_LANG, SETUP_EDIT_NONE},
     {"遥控配对",     "RemotePair",   SETUP_ITEM_LEARN, SETUP_EDIT_NONE},
+    {"语言切换",     "Language",     SETUP_ITEM_LANG, SETUP_EDIT_NONE},
 };
 
 #define SETUP_MENU_SIZE   (sizeof(g_setup_menu) / sizeof(g_setup_menu[0]))
@@ -123,7 +123,10 @@ static void Setup_DrawList(void)
         if (idx >= SETUP_MENU_SIZE)
             break;
         y = SETUP_LIST_Y + i * SETUP_ROW_H;
-        OLED_ShowString(16, y, (char *)Setup_ItemName(idx), OLED_8X16);
+        if (idx == 0)
+            OLED_ShowString(g_lang_cn ? 48 : 44, y, (char *)Setup_ItemName(idx), OLED_8X16);   /* 门高居中 */
+        else
+            OLED_ShowString(16, y, (char *)Setup_ItemName(idx), OLED_8X16);
     }
 
     g_hl_y      = (u8)(SETUP_LIST_Y + (g_menu_index % SETUP_PAGE_SIZE) * SETUP_ROW_H);
@@ -353,15 +356,15 @@ static void Setup_WheelInit(u8 edit)
         g_edit_tbl     = g_tbl_dist;
         g_edit_tbl_max = DIST_MAX_INDEX;
         g_edit_unit    = 1;
-        val = (g_edit_item == 4) ? g_slow_up_dist : g_slow_dn_dist;
+        val = (g_edit_item == 5) ? g_slow_up_dist : g_slow_dn_dist;
     }
     else /* SETUP_EDIT_SPEED */
     {
         g_edit_tbl     = g_tbl_speed;
         g_edit_tbl_max = SPD_MAX_INDEX;
         g_edit_unit    = 0;
-        if (g_edit_item == 2)      val = g_slow_up_spd;
-        else if (g_edit_item == 3) val = g_slow_dn_spd;
+        if (g_edit_item == 3)      val = g_slow_up_spd;
+        else if (g_edit_item == 4) val = g_slow_dn_spd;
         else                       val = g_run_spd;   /* 整体运行速度 */
     }
 
@@ -383,15 +386,15 @@ static void Setup_ApplyWheel(void)
 {
     u8 val = g_edit_tbl[g_spd_index];
 
-    if (g_edit_item == 2)
+    if (g_edit_item == 3)
         g_slow_up_spd = val;
-    else if (g_edit_item == 3)
-        g_slow_dn_spd = val;
     else if (g_edit_item == 4)
-        g_slow_up_dist = val;
+        g_slow_dn_spd = val;
     else if (g_edit_item == 5)
-        g_slow_dn_dist = val;
+        g_slow_up_dist = val;
     else if (g_edit_item == 6)
+        g_slow_dn_dist = val;
+    else if (g_edit_item == 7)
         g_run_spd = val;
 }
 
@@ -410,8 +413,8 @@ static void Height_Draw(void)
 {
     OLED_Clear();
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "门高:" : "DoorH:"), OLED_8X16);
-    OLED_ShowNum(72, 24, g_height_val, 3, OLED_8X16);
-    OLED_ShowString(96, 24, "cm", OLED_8X16);
+    OLED_ShowNum(44, 24, g_height_val, 3, OLED_8X16);
+    OLED_ShowString(68, 24, "cm", OLED_8X16);
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -436,10 +439,10 @@ static void Height_Step(int8 dir)
 
     g_height_val = v;
 
-    OLED_ClearArea(72, 24, 40, 16);
-    OLED_ShowNum(72, 24, g_height_val, 3, OLED_8X16);
-    OLED_ShowString(96, 24, "cm", OLED_8X16);
-    OLED_UpdateArea(72, 24, 40, 16);
+    OLED_ClearArea(44, 24, 40, 16);
+    OLED_ShowNum(44, 24, g_height_val, 3, OLED_8X16);
+    OLED_ShowString(68, 24, "cm", OLED_8X16);
+    OLED_UpdateArea(44, 24, 40, 16);
 }
 
 /* 门高编辑确认：写回参数 */
@@ -462,7 +465,7 @@ static void Setup_DrawEdit(void)
     else
         ang = 0.0f;
 
-    if (g_edit_item == 0)
+    if (g_edit_item == 1)
         disp_ang = g_lim_up;
     else
         disp_ang = g_lim_dn;
@@ -502,7 +505,7 @@ static void Setup_EditTick(void)
         return;
     }
 
-    /* 门高：静态数值，按键时自己刷新 */
+    /* 门高：加减由 KEY_UP_LONG / KEY_DOWN_LONG 事件驱动 */
     if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
         return;
 
@@ -591,7 +594,7 @@ void Setup_AnimTick(void)
 
     if (SM_GetState() != STATE_SETUP)   /* 上电 xdata 是垃圾值，非 Setup 态不干活 */
         return;
-	
+
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
         Setup_EditTick();
@@ -630,8 +633,6 @@ AppState_t Setup_OnKeyUp(void)
         if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
             g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)
             Speed_RollTo(1);
-        else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
-            Height_Step(1);
 
         return STATE_SETUP;
     }
@@ -650,14 +651,32 @@ AppState_t Setup_OnKeyDown(void)
         if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
             g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)
             Speed_RollTo(-1);
-        else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
-            Height_Step(-1);
 
         return STATE_SETUP;
     }
 
     idx = (u8)((g_menu_index + 1) % SETUP_MENU_SIZE);
     Setup_MoveTo(idx);
+    return STATE_SETUP;
+}
+
+/* 上键长按/按住重复：门高编辑时加 1 */
+AppState_t Setup_OnKeyUpLong(void)
+{
+    if (g_setup_mode == SETUP_MODE_EDIT &&
+        g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+        Height_Step(1);
+
+    return STATE_SETUP;
+}
+
+/* 下键长按/按住重复：门高编辑时减 1 */
+AppState_t Setup_OnKeyDownLong(void)
+{
+    if (g_setup_mode == SETUP_MODE_EDIT &&
+        g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+        Height_Step(-1);
+
     return STATE_SETUP;
 }
 
@@ -743,6 +762,11 @@ AppState_t Setup_JogUp(void)
 {
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
+        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+        {
+            Height_Step(1);
+            return STATE_SETUP;
+        }
         if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
             return STATE_SETUP;    /* 速度项按下沿不点动 */
         Motor_JogStart(MOTOR_JOG_UP);  /* 非阻塞：只记方向+发写帧，动画不卡 */
@@ -759,6 +783,11 @@ AppState_t Setup_JogDn(void)
 {
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
+        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+        {
+            Height_Step(-1);
+            return STATE_SETUP;
+        }
         if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
             return STATE_SETUP;    /* 速度项按下沿不点动 */
         Motor_JogStart(MOTOR_JOG_DN);  /* 非阻塞：只记方向+发写帧，动画不卡 */
@@ -794,12 +823,12 @@ AppState_t Setup_OnSaveLong(void)
     if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE && g_edit_valid)
     {
         float ang = g_edit_real;
-        if (g_edit_item == 0)
+        if (g_edit_item == 1)
         {
             g_lim_up = ang;
             Param_Save();
         }
-        else if (g_edit_item == 1)
+        else if (g_edit_item == 2)
         {
             g_lim_dn = ang;
             Param_Save();

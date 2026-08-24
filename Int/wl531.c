@@ -19,6 +19,8 @@
 #define RC_LEARN_DEDUP_US 150000  /* 学习模式按住去重 150ms（7d9ffdb 配对调试成功的参数）：若用 RC_RELEASE_US(400ms) 会把按住重复帧全滤掉，长按累计永远到不了 3s */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
 #define RC_DEBUG 0   /* 1=打印虚拟键事件流(RC P/S/R/L/F) 0=关 */
+#define RC_REPEAT_START_US   380000   /* 上下键按住 380ms 后开始重复 */
+#define RC_REPEAT_INTERVAL_US 80000    /* 每 80ms 重复一次 */
 
 /* 各按键对应的 KeyEvent（与 Key.h 枚举值一致） */
 static const u8 code g_rc_press_evt[4] = {
@@ -46,6 +48,7 @@ static u16                  g_rc_press_tick;      /* 按下时刻（50us 单位，真实时
 static u8                   g_rc_long_done;        /* 长按已触发 */
 static u8                   g_rc_short_done;       /* 本段已出过 SHORT：一次按键只出一个，防重复触发 */
 static u8                   g_learn_mode;          /* 1=学习模式 */
+static u16                  g_rc_last_repeat;      /* 遥控重复事件计数 */
 
 /**
  * @brief 无符号 tick 差值（自动处理回绕）
@@ -94,6 +97,7 @@ void Wl531_Init(void)
     g_rc_long_done  = 0;
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
     g_rc_short_done = 0;
+    g_rc_last_repeat = 0;
     g_learn_mode    = 0;
 }
 
@@ -237,6 +241,7 @@ void Wl531_SetLearnMode(u8 on)
     g_rc_key        = 0;
     g_rc_press_tick = 0;
     g_rc_short_done = 0;
+    g_rc_last_repeat = 0;
     g_rc_long_done  = 0;
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
 }
@@ -283,6 +288,7 @@ void Wl531_Key_Scan_10ms(void)
             RcDbg('R', g_rc_key, (u16)(gap / 20));
             g_rc_pressed    = 0;
             g_rc_short_done = 0;
+            g_rc_last_repeat = 0;
             return;
         }
 
@@ -304,6 +310,26 @@ void Wl531_Key_Scan_10ms(void)
             Key_Inject(KEY_CONFIRM_LONG);
             RcDbg('L', g_rc_key, (u16)(g_tick / 20));
         }
+        /* 上下键按住重复：与物理键一致，200ms 后每 100ms 发一次 LONG */
+        if (g_rc_key != RC_KEY_CONFIRM)
+        {
+            u16 held = Wl531_TickDelta(g_tick, g_rc_press_tick);
+
+            if (held >= (u16)(RC_REPEAT_START_US / 50))
+            {
+                u16 n = (u16)((held - (u16)(RC_REPEAT_START_US / 50)) /
+                              (u16)(RC_REPEAT_INTERVAL_US / 50));
+                if (n != g_rc_last_repeat)
+                {
+                    g_rc_last_repeat = n;
+                    if (g_rc_key == 0)
+                        Key_Inject(KEY_UP_LONG);
+                    else if (g_rc_key == 1)
+                        Key_Inject(KEY_DOWN_LONG);
+                }
+            }
+        }
+
     }
 
     res = Wl531_GetCode();
@@ -323,6 +349,7 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_press_tick = g_tick;
         g_rc_long_done  = 0;
         g_rc_short_done = 0;
+        g_rc_last_repeat = 0;
         Key_Inject(g_rc_press_evt[key]);
         RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
@@ -347,6 +374,7 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_press_tick = g_tick;
         g_rc_long_done  = 0;
         g_rc_short_done = 0;
+        g_rc_last_repeat = 0;
         Key_Inject(g_rc_press_evt[key]);
         RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }

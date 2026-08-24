@@ -36,6 +36,8 @@ static AppEvent_t MapKeyToEvent(u8 key)
         case KEY_DOWN_PRESS:     return EVENT_KEY_DOWN_PRESS;
         case KEY_UP_RELEASE:     return EVENT_KEY_UP_RELEASE;
         case KEY_DOWN_RELEASE:   return EVENT_KEY_DOWN_RELEASE;
+        case KEY_UP_LONG:        return EVENT_KEY_UP_LONG;
+        case KEY_DOWN_LONG:      return EVENT_KEY_DOWN_LONG;
         default:                 return EVENT_NONE;
     }
 }

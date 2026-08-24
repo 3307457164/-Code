@@ -48,5 +48,5 @@ u8   Motor_AsyncBusy(void);//检查是否正在异步读
 u8   Motor_AsyncPollPos(float *pos);//主循环调用,异步读实现函数
 void Motor_JogStart(u8 dir);
 void Motor_JogPoll(void);
-void Test_FreqMode(void);
+void Motor_UpdateTarget(float speed_hz, float pos_deg);   /* 中途更新速度+目标 */
 #endif

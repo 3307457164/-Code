@@ -29,43 +29,123 @@ static u16   g_pos_run_tick;     /* 启动时刻 */
 static float g_last_pos;      /* 上一拍位置 */
 static u8    g_pos_stable_cnt;/* 连续静止计数 */
 
+/*缓行状态变量*/
+static float g_pos_slow_spd;      /* 缓行速度（带方向） */
+static float g_pos_slow_deg;      /* 缓行开始角度 */
+static u8    g_slow_switched;     /* 1=已经切成缓行 */
+
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
+//AppState_t Running_StartOpen(void)
+//{
+//    if (g_run_mode != RUN_MODE_OPEN)
+//    {
+//        g_run_mode = RUN_MODE_OPEN;
+//        Running_Entry();
+//    }
+//    g_pos_target     = g_lim_up;
+//    g_pos_run_act    = 1;
+//    g_pos_arrive_cnt = 0;
+//		    g_last_pos      = 0.0f;
+//    g_pos_stable_cnt = 0;
+//    g_pos_run_tick   = SysTick_GetTick();
+
+//    Motor_RunToPos((float)g_run_spd, g_pos_target);   /* 开门 = 正速度 */
+
+//    return STATE_RUNNING;
+//}
 AppState_t Running_StartOpen(void)
 {
+    float range, deg_per_cm;
+
     if (g_run_mode != RUN_MODE_OPEN)
     {
         g_run_mode = RUN_MODE_OPEN;
         Running_Entry();
     }
+
     g_pos_target     = g_lim_up;
     g_pos_run_act    = 1;
     g_pos_arrive_cnt = 0;
-		    g_last_pos      = 0.0f;
+    g_last_pos       = 0.0f;
     g_pos_stable_cnt = 0;
     g_pos_run_tick   = SysTick_GetTick();
+    g_slow_switched  = 0;
 
-    Motor_RunToPos((float)g_run_spd, g_pos_target);   /* 开门 = 正速度 */
+    /* 上下限位行程角度（按开门方向展开） */
+    range = g_lim_up - g_lim_dn;
+    if (range < 0.0f)
+        range += 360.0f;
+    if (range <= 0.0f || range >= 360.0f)
+        range = 360.0f;
+
+    /* cm → 角度 */
+    if (g_door_height_cm > 0)
+        deg_per_cm = range / (float)g_door_height_cm;
+    else
+        deg_per_cm = 1.0f;
+
+    g_pos_slow_spd = (float)g_slow_up_spd;                  /* 开门缓行速度，正 */
+    g_pos_slow_deg = (float)g_slow_up_dist * deg_per_cm;    /* 缓行距离换算成角度 */
+
+    Motor_RunToPos((float)g_run_spd, g_pos_target);
 
     return STATE_RUNNING;
 }
 
 /* ---- 启动关门 ---- */
+//AppState_t Running_StartClose(void)
+//{
+//    if (g_run_mode != RUN_MODE_CLOSE)
+//    {
+//        g_run_mode = RUN_MODE_CLOSE;
+//        Running_Entry();        /* 停止界面按下键：重画关门界面继续 */
+//    }
+
+//    g_pos_target     = g_lim_dn;
+//    g_pos_run_act    = 1;
+//    g_pos_arrive_cnt = 0;
+//		    g_last_pos      = 0.0f;
+//    g_pos_stable_cnt = 0;
+//    g_pos_run_tick   = SysTick_GetTick();
+
+//    Motor_RunToPos(-(float)g_run_spd, g_pos_target);   /* 关门 = 负速度 */
+
+//    return STATE_RUNNING;
+//}
 AppState_t Running_StartClose(void)
 {
+    float range, deg_per_cm;
+
     if (g_run_mode != RUN_MODE_CLOSE)
     {
         g_run_mode = RUN_MODE_CLOSE;
-        Running_Entry();        /* 停止界面按下键：重画关门界面继续 */
+        Running_Entry();
     }
 
     g_pos_target     = g_lim_dn;
     g_pos_run_act    = 1;
     g_pos_arrive_cnt = 0;
-		    g_last_pos      = 0.0f;
+    g_last_pos       = 0.0f;
     g_pos_stable_cnt = 0;
     g_pos_run_tick   = SysTick_GetTick();
+    g_slow_switched  = 0;
 
-    Motor_RunToPos(-(float)g_run_spd, g_pos_target);   /* 关门 = 负速度 */
+    /* 行程角度与开门共用同一组上下限位 */
+    range = g_lim_up - g_lim_dn;
+    if (range < 0.0f)
+        range += 360.0f;
+    if (range <= 0.0f || range >= 360.0f)
+        range = 360.0f;
+
+    if (g_door_height_cm > 0)
+        deg_per_cm = range / (float)g_door_height_cm;
+    else
+        deg_per_cm = 1.0f;
+
+    g_pos_slow_spd = -(float)g_slow_dn_spd;                 /* 关门缓行速度，负 */
+    g_pos_slow_deg = (float)g_slow_dn_dist * deg_per_cm;
+
+    Motor_RunToPos(-(float)g_run_spd, g_pos_target);
 
     return STATE_RUNNING;
 }
@@ -156,10 +236,32 @@ void Running_OnPosUpdate(float raw)
         return;
     }
 
-    diff = raw - g_pos_target;
+//    diff = raw - g_pos_target;
+//    if (diff > 180.0f)      diff -= 360.0f;
+//    else if (diff < -180.0f) diff += 360.0f;
+//    if (diff < 0.0f)        diff = -diff;
+
+//    move = raw - g_last_pos;
+		diff = raw - g_pos_target;
     if (diff > 180.0f)      diff -= 360.0f;
     else if (diff < -180.0f) diff += 360.0f;
     if (diff < 0.0f)        diff = -diff;
+
+    /* 缓行切换：按运行方向算剩余角度 */
+    if (!g_slow_switched)
+    {
+        float remaining = (g_run_mode == RUN_MODE_OPEN) ?
+                          (g_pos_target - raw) : (raw - g_pos_target);
+
+        if (remaining < 0.0f)
+            remaining += 360.0f;
+
+        if (remaining <= g_pos_slow_deg)
+        {
+            g_slow_switched = 1;
+            Motor_UpdateTarget(g_pos_slow_spd, g_pos_target);
+        }
+    }
 
     move = raw - g_last_pos;
     if (move < 0.0f)        move = -move;

@@ -25,6 +25,7 @@ typedef struct {
 static KeySlot g_key[4];
 static Queue_t g_key_q;            /* 按键事件队列 */
 static u8      g_key_evt_buf[16];   /* 队列缓冲（16 个事件） */
+static u8      g_key_lock[4];      /* 松开后禁止新按下沿的锁定 */
 static u16     g_dual_up_return;
 static u16     g_dual_dn_return;
 static u8      g_dual_up_done;   /* 上+返回已触发 */
@@ -56,6 +57,8 @@ void Key_Init(void)
     P2_PULL_UP_ENABLE(KEY_ALL_MASK);
 
     Queue_Init(&g_key_q, g_key_evt_buf, sizeof(g_key_evt_buf));
+    for (i = 0; i < 4; i++)
+        g_key_lock[i] = 0;
     g_dual_up_return = 0;
     g_dual_dn_return = 0;
     g_dual_up_done = 0;
@@ -109,6 +112,11 @@ void Key_Scan_10ms(void)
     }
 
     /* ── 双键组合：上 + 返回 ── */
+    /* 松开锁定递减 */
+    for (i = 0; i < 4; i++)
+        if (g_key_lock[i])
+            g_key_lock[i]--;
+
     up_pressed  = g_key[0].stable;
     ret_pressed = g_key[2].stable;
 
@@ -164,13 +172,17 @@ void Key_Scan_10ms(void)
     {
         if (!g_key[i].last && g_key[i].stable)          /* 按下沿 */
         {
-            if (i == 0)      Key_Push(KEY_UP_PRESS);
-            else if (i == 1) Key_Push(KEY_DOWN_PRESS);
-            else if (i == 2) Key_Push(KEY_RETURN_PRESS);
-            else if (i == 3) Key_Push(KEY_CONFIRM_PRESS);
+            if (!g_key_lock[i])
+            {
+                if (i == 0)      Key_Push(KEY_UP_PRESS);
+                else if (i == 1) Key_Push(KEY_DOWN_PRESS);
+                else if (i == 2) Key_Push(KEY_RETURN_PRESS);
+                else if (i == 3) Key_Push(KEY_CONFIRM_PRESS);
+            }
         }
         else if (g_key[i].last && !g_key[i].stable)     /* 松开沿 */
         {
+            g_key_lock[i] = KEY_RELEASE_LOCK_TICK;
             if (g_key[i].suppress)
             {
                 g_key[i].suppress = 0;
@@ -187,6 +199,17 @@ void Key_Scan_10ms(void)
             else if (i == 2) Key_Push(KEY_RETURN_RELEASE);
             else if (i == 3) Key_Push(KEY_CONFIRM_RELEASE);
         }
+        /* 上下键按住重复：350ms 后每 80ms 发一次 LONG 事件 */
+        if (i < 2 && g_key[i].stable &&
+            g_key[i].tick >= KEY_REPEAT_START_TICK &&
+            (g_key[i].tick % KEY_REPEAT_INTERVAL) == 0)
+        {
+            if (i == 0)
+                Key_Push(KEY_UP_LONG);
+            else
+                Key_Push(KEY_DOWN_LONG);
+        }
+
         g_key[i].last = g_key[i].stable;
     }
 }

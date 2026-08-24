@@ -38,6 +38,8 @@ const TransItem_t code g_trans_table[] = {
     {STATE_SETUP,   EVENT_KEY_DOWN_PRESS,   Setup_JogDn},
     {STATE_SETUP,   EVENT_KEY_UP_RELEASE,   Setup_JogStop},
     {STATE_SETUP,   EVENT_KEY_DOWN_RELEASE, Setup_JogStop},
+    {STATE_SETUP,   EVENT_KEY_UP_LONG,       Setup_OnKeyUpLong},
+    {STATE_SETUP,   EVENT_KEY_DOWN_LONG,     Setup_OnKeyDownLong},
 
     /* ©¤©¤©¤©¤ Learn Ì¬ ©¤©¤©¤©¤ */
     {STATE_LEARN,   EVENT_KEY_UP,           Learn_OnKeyUp},
