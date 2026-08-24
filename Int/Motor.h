@@ -39,6 +39,7 @@
 /* ---- 接口 ---- */
 void Motor_Init(void);
 void Motor_Stop(void);
+void Motor_StopAt(float target_deg);
 u8 Motor_GetDeviceAddr(u8 *addr);   /* 上电读设备地址，1=成功 */
 u8   Motor_RunToPos(float speed_hz, float pos_deg);//电机位置模式:按照指定速度运行到指定位置
 u8   Motor_GetPosition(float *pos);//获取角度:阻塞
@@ -47,5 +48,5 @@ u8   Motor_AsyncBusy(void);//检查是否正在异步读
 u8   Motor_AsyncPollPos(float *pos);//主循环调用,异步读实现函数
 void Motor_JogStart(u8 dir);
 void Motor_JogPoll(void);
-
+void Test_FreqMode(void);
 #endif

@@ -79,15 +79,10 @@ void main()
     delay_ms(250);
     
         /* 读设备地址 */
-//    if (Motor_ReadReg(0x54, 1, &re_buf) > 0)printf("addr=%02bX, ", re_buf);
-//    else printf("addr=FAIL, ");
     if (Motor_GetDeviceAddr(&dev_addr))
         printf("addr=%02bX\r\n", dev_addr);
     else
         printf("addr=FAIL\r\n");
-    g_lim_up = 90.0f;
-    g_lim_dn = 0.0f;
-    g_run_spd = 50;
     while (1)
     {
         Camera_Scan();//摄像头检测是否有障碍物
@@ -116,7 +111,7 @@ void main()
             SM_Run();
         }
         SM_Poll();            /* 每圈推进异步读（非阻塞） */
-        //Motor_JogPoll();      /* 每圈推进非阻塞点动命令序列（非阻塞） */
+        Motor_JogPoll();      /* 每圈推进非阻塞点动命令序列（非阻塞） */
         delay_ms(1);
         
     }

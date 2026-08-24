@@ -26,6 +26,9 @@ static float g_pos_target;       /* 目标角度 */
 static u8    g_pos_arrive_cnt;   /* 连续到位计数 */
 static u16   g_pos_run_tick;     /* 启动时刻 */
 
+static float g_last_pos;      /* 上一拍位置 */
+static u8    g_pos_stable_cnt;/* 连续静止计数 */
+
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
 AppState_t Running_StartOpen(void)
 {
@@ -34,18 +37,14 @@ AppState_t Running_StartOpen(void)
         g_run_mode = RUN_MODE_OPEN;
         Running_Entry();
     }
-
-    printf("OPEN spd=%u target=%ld.%u\r\n",
-           (u16)g_run_spd,
-           (long)(g_lim_up * 10.0f),
-           (u16)(g_lim_up * 10.0f) % 10);
-
     g_pos_target     = g_lim_up;
     g_pos_run_act    = 1;
     g_pos_arrive_cnt = 0;
+		    g_last_pos      = 0.0f;
+    g_pos_stable_cnt = 0;
     g_pos_run_tick   = SysTick_GetTick();
 
-    Motor_RunToPos(g_run_spd, g_pos_target);
+    Motor_RunToPos((float)g_run_spd, g_pos_target);   /* 开门 = 正速度 */
 
     return STATE_RUNNING;
 }
@@ -62,9 +61,11 @@ AppState_t Running_StartClose(void)
     g_pos_target     = g_lim_dn;
     g_pos_run_act    = 1;
     g_pos_arrive_cnt = 0;
+		    g_last_pos      = 0.0f;
+    g_pos_stable_cnt = 0;
     g_pos_run_tick   = SysTick_GetTick();
 
-    Motor_RunToPos(g_run_spd, g_pos_target);
+    Motor_RunToPos(-(float)g_run_spd, g_pos_target);   /* 关门 = 负速度 */
 
     return STATE_RUNNING;
 }
@@ -101,6 +102,8 @@ void Running_Entry(void)
     }
 
     Running_DrawBottom();
+		OLED_ShowFloatNum(32, 48, 0.0f, 3, 1, OLED_8X16);   /* 初始角度，后面由异步读刷新 */
+    OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);     /* 当前设置速度 */
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -137,7 +140,7 @@ AppState_t Running_OnCameraObstacle(void)
 
 void Running_OnPosUpdate(float raw)
 {
-    float diff;
+    float diff, move;
     u16 now;
 
     if (!g_pos_run_act)
@@ -145,37 +148,40 @@ void Running_OnPosUpdate(float raw)
 
     now = SysTick_GetTick();
 
-    /* 超时兜底：60 秒没到位也停 */
     if ((u16)(now - g_pos_run_tick) >= RUN_POS_TIMEOUT_MS)
     {
         g_pos_run_act = 0;
-        Motor_Stop();
+        Motor_StopAt(g_pos_target);
         EnQueue(&event_queue, EVENT_RUN_COMPLETE);
         return;
     }
 
-    /* 0~360 最短路径误差 */
     diff = raw - g_pos_target;
-    if (diff > 180.0f)
-        diff -= 360.0f;
-    else if (diff < -180.0f)
-        diff += 360.0f;
-    if (diff < 0.0f)
-        diff = -diff;
+    if (diff > 180.0f)      diff -= 360.0f;
+    else if (diff < -180.0f) diff += 360.0f;
+    if (diff < 0.0f)        diff = -diff;
+
+    move = raw - g_last_pos;
+    if (move < 0.0f)        move = -move;
+    g_last_pos = raw;
 
     if (diff <= RUN_POS_TOL_DEG)
     {
-        g_pos_arrive_cnt++;
-        if (g_pos_arrive_cnt >= RUN_POS_HOLD_CNT)
+        if (move <= 0.05f)          /* 基本不走了 */
+            g_pos_stable_cnt++;
+        else
+            g_pos_stable_cnt = 0;
+
+        if (g_pos_stable_cnt >= 3)
         {
             g_pos_run_act = 0;
-            Motor_Stop();
+            Motor_StopAt(g_pos_target);
             EnQueue(&event_queue, EVENT_RUN_COMPLETE);
         }
     }
     else
     {
-        g_pos_arrive_cnt = 0;
+        g_pos_stable_cnt = 0;
     }
 }
 

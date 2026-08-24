@@ -18,6 +18,8 @@ u8 g_slow_dn_spd  = DEFAULT_SLOW_SPD;
 u8 g_slow_up_dist = DEFAULT_SLOW_DIST;
 u8 g_slow_dn_dist = DEFAULT_SLOW_DIST;
 u8 g_run_spd      = DEFAULT_RUN_SPD;
+u16 g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
+
 
 static u8 Param_Xor(const u8 *b, u8 len)
 {
@@ -47,17 +49,23 @@ static void Param_ToBuf(u8 *b)
     b[12] = g_slow_up_dist;
     b[13] = g_slow_dn_dist;
     b[14] = g_run_spd;
-    b[15] = Param_Xor(b, 15);
+
+    /* 门高，u16 小端 */
+    b[15] = (u8)g_door_height_cm;
+    b[16] = (u8)(g_door_height_cm >> 8);
+
+    b[17] = Param_Xor(b, 17);
 }
 
 void Param_Load(void)
 {
-    u8 b[16];
+    u8 b[18];
     u32 v;
 
-    Eeprom_Read(EEPROM_ADDR_PARAM, b, 16);
+    Eeprom_Read(EEPROM_ADDR_PARAM, b, 18);
+
     if (b[0] != PARAM_MAGIC0 || b[1] != PARAM_MAGIC1 ||
-        b[15] != Param_Xor(b, 15))
+        b[17] != Param_Xor(b, 17))
     {
         g_lim_up = DEFAULT_LIM_UP;
         g_lim_dn = DEFAULT_LIM_DN;
@@ -66,22 +74,32 @@ void Param_Load(void)
         g_slow_up_dist = DEFAULT_SLOW_DIST;
         g_slow_dn_dist = DEFAULT_SLOW_DIST;
         g_run_spd      = DEFAULT_RUN_SPD;
+        g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
         return;
     }
 
-    /* 速度/距离字节：旧版本 EEPROM 预留区全 0，读回 0 视为无效，回默认值 */
+    v = (u32)b[2] | ((u32)b[3] << 8) | ((u32)b[4] << 16) | ((u32)b[5] << 24);
+    g_lim_up = *((float *)&v);
+
+    v = (u32)b[6] | ((u32)b[7] << 8) | ((u32)b[8] << 16) | ((u32)b[9] << 24);
+    g_lim_dn = *((float *)&v);
+
     g_slow_up_spd  = (b[10] == 0) ? DEFAULT_SLOW_SPD  : b[10];
     g_slow_dn_spd  = (b[11] == 0) ? DEFAULT_SLOW_SPD  : b[11];
     g_slow_up_dist = (b[12] == 0) ? DEFAULT_SLOW_DIST : b[12];
     g_slow_dn_dist = (b[13] == 0) ? DEFAULT_SLOW_DIST : b[13];
     g_run_spd      = (b[14] == 0) ? DEFAULT_RUN_SPD   : b[14];
+
+    g_door_height_cm = (u16)b[15] | ((u16)b[16] << 8);
+    if (g_door_height_cm < 50 || g_door_height_cm > 999)
+        g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 }
 
 void Param_Save(void)
 {
-    u8 b[16];
+    u8 b[18];
 
     Param_ToBuf(b);
     Eeprom_EraseSector(EEPROM_ADDR_PARAM);
-    Eeprom_Write(EEPROM_ADDR_PARAM, b, 16);
+    Eeprom_Write(EEPROM_ADDR_PARAM, b, 18);
 }

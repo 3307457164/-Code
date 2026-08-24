@@ -15,6 +15,7 @@
 #define SETUP_EDIT_ANGLE  1    /* 角度：点动 + 三角方向框 */
 #define SETUP_EDIT_SPEED  2    /* 速度：档位滚动选择 */
 #define SETUP_EDIT_DIST   3    /* 距离：档位滚动选择 */
+#define SETUP_EDIT_HEIGHT 4    /* 门高：连续数值编辑 (cm) */
 
 /* ---- 菜单项 ---- */
 typedef struct {
@@ -32,8 +33,9 @@ static const SetupItem_t code g_setup_menu[] = {
     {"上缓行距离",   "UpSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_DIST},
     {"下缓行距离",   "DnSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_DIST},
     {"整体运行速度", "RunSpeed",     SETUP_ITEM_NUM, SETUP_EDIT_SPEED},
+		{"门高",         "DoorH",          SETUP_ITEM_NUM, SETUP_EDIT_HEIGHT},
     {"语言切换",     "Language",     SETUP_ITEM_LANG, SETUP_EDIT_NONE},
-    {"遥控配对",     "RemotePair",  SETUP_ITEM_LEARN, SETUP_EDIT_NONE},
+    {"遥控配对",     "RemotePair",   SETUP_ITEM_LEARN, SETUP_EDIT_NONE},
 };
 
 #define SETUP_MENU_SIZE   (sizeof(g_setup_menu) / sizeof(g_setup_menu[0]))
@@ -96,6 +98,11 @@ static int8 g_spd_dir   = 1;    /* 滚动方向：+1 上滚(档位+) -1 下滚(档位-) */
 static char g_spd_str[6];        /* 数值字符串 "50Hz"/"30cm" */
 static u8 xdata g_txt_bmp[80];   /* 40 列 x 2 页位图缓冲（最多 5 字符 8X16） */
 
+/* ---- 门高编辑状态（1cm 步进） ---- */
+#define DOOR_HEIGHT_MIN   50
+#define DOOR_HEIGHT_MAX   999
+static u16 g_height_val;          /* 当前编辑值 (cm) */
+
 static const char *Setup_ItemName(u8 idx)
 {
     return g_lang_cn ? g_setup_menu[idx].name_cn : g_setup_menu[idx].name_en;
@@ -137,6 +144,7 @@ void Setup_Init(void)
     g_edit_angle_shown = 0xFFFF;
     g_save_show        = 0;
     g_save_tick        = 0;
+	  g_height_val = DEFAULT_DOOR_HEIGHT_CM;
     Setup_DrawList();
 }
 
@@ -387,6 +395,59 @@ static void Setup_ApplyWheel(void)
         g_run_spd = val;
 }
 
+/* 进入门高编辑：从当前保存值开始 */
+static void Height_Init(void)
+{
+    g_height_val = g_door_height_cm;
+    if (g_height_val < DOOR_HEIGHT_MIN)
+        g_height_val = DOOR_HEIGHT_MIN;
+    if (g_height_val > DOOR_HEIGHT_MAX)
+        g_height_val = DOOR_HEIGHT_MAX;
+}
+
+/* 画门高编辑界面 */
+static void Height_Draw(void)
+{
+    OLED_Clear();
+    OLED_ShowString(0, 0, (char *)(g_lang_cn ? "门高:" : "DoorH:"), OLED_8X16);
+    OLED_ShowNum(72, 24, g_height_val, 3, OLED_8X16);
+    OLED_ShowString(96, 24, "cm", OLED_8X16);
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
+/* 门高步进：上键 +1，下键 -1 */
+static void Height_Step(int8 dir)
+{
+    u16 v = g_height_val;
+
+    if (dir > 0)
+    {
+        if (v < DOOR_HEIGHT_MAX)
+            v++;
+    }
+    else
+    {
+        if (v > DOOR_HEIGHT_MIN)
+            v--;
+    }
+
+    if (v == g_height_val)
+        return;
+
+    g_height_val = v;
+
+    OLED_ClearArea(72, 24, 40, 16);
+    OLED_ShowNum(72, 24, g_height_val, 3, OLED_8X16);
+    OLED_ShowString(96, 24, "cm", OLED_8X16);
+    OLED_UpdateArea(72, 24, 40, 16);
+}
+
+/* 门高编辑确认：写回参数 */
+static void Height_Apply(void)
+{
+    g_door_height_cm = g_height_val;
+}
+
 
 /* Setup_DrawEdit：目标行=已存限位，当前行=连续实时角度
  * 注意：这里不阻塞读电机。进入/重绘直接用异步读缓存 g_edit_real，
@@ -394,26 +455,25 @@ static void Setup_ApplyWheel(void)
 static void Setup_DrawEdit(void)
 {
     float ang;
-    u32 lim;
+    float disp_ang;
 
     if (g_edit_valid)
         ang = g_edit_real;
     else
-        ang = 0.0f;    /* 还没读到真实角度：先显示 0，异步读成功后由 EditTick 刷新 */
+        ang = 0.0f;
 
     if (g_edit_item == 0)
-        lim = (u32)(g_lim_up + 0.5f);
-    else if (g_edit_item == 1)
-        lim = (u32)(g_lim_dn + 0.5f);
+        disp_ang = g_lim_up;
     else
-        lim = (u32)(ang + 0.5f);
+        disp_ang = g_lim_dn;
 
     OLED_Clear();
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "设置角度:" : "SetAngle:"), OLED_8X16);
-    OLED_ShowNum(80, 0, lim, 3, OLED_8X16);           /* 已存限位值 */
+    OLED_ShowFloatNum(72, 0, disp_ang, 3, 1, OLED_8X16);
+
     OLED_ShowString(0, 16, (char *)(g_lang_cn ? "当前角度:" : "CurAngle:"), OLED_8X16);
-    OLED_ShowNum(80, 16, (u32)(ang + 0.5f), 3, OLED_8X16);     /* 当前角度(整数度) */
-    g_edit_angle_shown = (u16)(ang + 0.5f);
+    OLED_ShowFloatNum(72, 16, ang, 3, 1, OLED_8X16);
+    g_edit_angle_shown = (u16)(ang * 10.0f + 0.5f);
 
     OLED_ShowImage(ARROW_UP_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
     OLED_ShowImage(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowDnIcon);
@@ -432,15 +492,21 @@ static void Setup_EditTick(void)
         if (++g_save_tick >= SETUP_SAVE_TICKS)
         {
             g_save_show = 0;
-            if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE)
-                Setup_DrawEdit();       /* 回角度界面 */
-            else
-                Speed_Draw();           /* 回滚轮界面（速度/距离） */
+						if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE)
+								Setup_DrawEdit();       /* 回角度界面 */
+						else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+								Height_Draw();          /* 回门高界面 */
+						else
+								Speed_Draw();           /* 回轮盘界面（速度/距离） */
         }
         return;
     }
 
-    /* 滚轮界面（速度/距离）：滚动动画 */
+    /* 门高：静态数值，按键时自己刷新 */
+    if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+        return;
+
+    /* 轮盘界面（速度/距离）不读电机 */
     if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
     {
         if (g_spd_act)
@@ -501,12 +567,12 @@ static void Setup_EditTick(void)
         }
         if (g_edit_valid)
         {
-            u16 v = (u16)(g_edit_real + 0.5f);
+            u16 v = (u16)(g_edit_real * 10.0f + 0.5f);
             if (v != g_edit_angle_shown)       /* 变了才刷屏 */
             {
                 g_edit_angle_shown = v;
-                OLED_ShowNum(80, 16, v, 3, OLED_8X16);
-                OLED_UpdateArea(80, 16, 24, 16);
+                OLED_ShowFloatNum(72, 16, g_edit_real, 3, 1, OLED_8X16);
+                OLED_UpdateArea(72, 16, 48, 16);
             }
         }
         if (!Motor_AsyncBusy() &&
@@ -555,7 +621,6 @@ void Setup_AnimTick(void)
     OLED_UpdateArea(0, y_top, 128, h);
 }
 
-/* 上键：菜单模式移高亮；编辑模式：速度项切档，角度项忽略（点动走 PRESS） */
 AppState_t Setup_OnKeyUp(void)
 {
     u8 idx;
@@ -564,7 +629,10 @@ AppState_t Setup_OnKeyUp(void)
     {
         if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
             g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)
-            Speed_RollTo(1);           /* 档位 +1（向上滚） */
+            Speed_RollTo(1);
+        else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+            Height_Step(1);
+
         return STATE_SETUP;
     }
 
@@ -573,7 +641,6 @@ AppState_t Setup_OnKeyUp(void)
     return STATE_SETUP;
 }
 
-/* 下键：菜单模式移高亮；编辑模式：速度项切档，角度项忽略 */
 AppState_t Setup_OnKeyDown(void)
 {
     u8 idx;
@@ -582,7 +649,10 @@ AppState_t Setup_OnKeyDown(void)
     {
         if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
             g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)
-            Speed_RollTo(-1);          /* 档位 -1（向下滚） */
+            Speed_RollTo(-1);
+        else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+            Height_Step(-1);
+
         return STATE_SETUP;
     }
 
@@ -635,7 +705,12 @@ AppState_t Setup_OnConfirm(void)
             OLED_UpdateArea(0, 0, 128, 64);      /* 全屏推送，屏幕立即清空 */
             Speed_Draw();                       /* 静态画面（当前行反色） */
         }
-        /* 其它项（edit == SETUP_EDIT_NONE）：暂不进入编辑 */
+        else if (item->edit == SETUP_EDIT_HEIGHT)
+        {
+            g_setup_mode = SETUP_MODE_EDIT;
+            Height_Init();
+            Height_Draw();
+        }
     }
     return STATE_SETUP;
 }
@@ -646,9 +721,14 @@ AppState_t Setup_OnBack(void)
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
         Motor_Stop();
-        if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
+        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
         {
-            Setup_ApplyWheel();            /* 滚轮：退出即保存当前选中值 */
+            Height_Apply();                /* 门高：退出即保存 */
+            Param_Save();
+        }
+        else if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
+        {
+            Setup_ApplyWheel();            /* 轮盘：退出即保存 */
             Param_Save();
         }
         g_setup_mode = SETUP_MODE_MENU;
@@ -724,6 +804,11 @@ AppState_t Setup_OnSaveLong(void)
             g_lim_dn = ang;
             Param_Save();
         }
+    }
+		else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+    {
+        Height_Apply();
+        Param_Save();
     }
     else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
              g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)

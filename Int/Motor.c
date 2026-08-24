@@ -19,6 +19,13 @@ static u16 g_last_write_tick;
 static u16 g_pos_rx_cnt;
 static u16 g_pos_rx_tick;
 
+/* ---- 点动状态（位置模式 ±360°） ---- */
+static u8  g_jog_act;      /* 1=点动进行中 */
+static u8  g_jog_phase;    /* 0=设模式 1=写目标 2=重发目标 */
+static u8  g_jog_dir;      /* MOTOR_JOG_UP/DN */
+static u16 g_jog_tick;
+static u8  g_jog_buf[8];   /* 速度+位置 8 字节 */
+
 /**
  * @brief CRC8 校验
  */
@@ -232,33 +239,118 @@ void Motor_Init(void)
 
     /* 使能 UART2 接收中断 */
     IE2 |= 0x01;
+		
+		g_jog_act   = 0;
+    g_jog_phase = 0;
+    g_jog_dir   = 0;
+    g_jog_tick  = 0;
 }
+//void Motor_Stop(void)
+//{
+//    u8 z[4] = {0, 0, 0, 0};
 
+//    Motor_WriteReg(REG_TARGET_SPEED, 4, z);
+//    //Motor_SetMode(MODE_STOP);
+//}
 /**
  * @brief 停机
  */
 void Motor_Stop(void)
 {
-    u8 z[4] = {0, 0, 0, 0};
+    u8 buf[8];
+    float cur = 0.0f;
 
-    Motor_WriteReg(REG_TARGET_SPEED, 4, z);
-    Motor_SetMode(MODE_STOP);
+    Motor_GetPosition(&cur);
+
+    Motor_FloatToLittle(buf + 0, 0.0f);
+    Motor_FloatToLittle(buf + 4, cur);
+
+    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
+    delay_ms(50);
+    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
+}
+
+//}
+/**
+ * @brief 停到指定位置	
+ */
+void Motor_StopAt(float target_deg)
+{
+    u8 buf[8];
+
+    Motor_FloatToLittle(buf + 0, 0.0f);
+    Motor_FloatToLittle(buf + 4, target_deg);
+
+    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
+    delay_ms(50);
+    Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
 }
 
 /**
- * @brief 点动启动（频率模式待确认，暂时不执行动作）
+ * @brief 点动启动（频率模式待确认，暂时用位置模式代替）
  */
 void Motor_JogStart(u8 dir)
 {
-    /* 频率模式确认后在这里实现 */
-    (void)dir;
+    g_jog_act   = 0;
+    g_jog_phase = 0;
+
+    if (dir == MOTOR_JOG_STOP)
+    {
+        Motor_Stop();
+        return;
+    }
+
+    g_jog_dir  = dir;
+    g_jog_tick = SysTick_GetTick();
+    g_jog_act  = 1;
 }
 
 /**
- * @brief 主循环每圈调用，推进点动（暂空）
+ * @brief 主循环每圈调用，推进点动（暂时用的位置模式）
  */
 void Motor_JogPoll(void)
 {
+    float spd, cur;
+
+    if (!g_jog_act)
+        return;
+
+    switch (g_jog_phase)
+    {
+    case 0:
+        Motor_SetMode(MODE_POSITION);
+        g_jog_tick  = SysTick_GetTick();
+        g_jog_phase = 1;
+        break;
+
+    case 1:
+        if ((u16)(SysTick_GetTick() - g_jog_tick) < 50)
+            break;
+
+        spd = (g_jog_dir == MOTOR_JOG_UP) ? 10.0f : -10.0f;
+
+        if (!Motor_GetPosition(&cur))
+            cur = 0.0f;
+
+        Motor_FloatToLittle(g_jog_buf + 0, spd);
+        Motor_FloatToLittle(g_jog_buf + 4,
+                            (g_jog_dir == MOTOR_JOG_UP) ?
+                            (cur + 360.0f) : (cur - 360.0f));
+
+        Motor_WriteReg(REG_TARGET_SPEED, 8, g_jog_buf);
+        g_jog_tick  = SysTick_GetTick();
+        g_jog_phase = 2;
+        break;
+
+    case 2:
+        if ((u16)(SysTick_GetTick() - g_jog_tick) < 100)
+            break;
+
+        Motor_WriteReg(REG_TARGET_SPEED, 8, g_jog_buf);
+        g_jog_act   = 0;
+        g_jog_phase = 0;
+        break;
+    }
 }
 
 /**
@@ -435,4 +527,94 @@ u8 Motor_GetDeviceAddr(u8 *addr)
         *addr = buf;
 
     return 1;
+}
+
+/**
+ * @brief 频率模式测试：设模式 1 → 写 0x04 目标频率 → 跑 3 秒 → 读回验证 → 停
+ */
+/**
+ * @brief 频率模式测试：模式 1 + 0x04 30Hz → 跑 3 秒 → 读回 → 停 → DONE 后再读回验证
+ */
+void Test_FreqMode(void)
+{
+    u8  mode = 1;
+    u8  mode_rd = 0;
+    u8  buf[4];
+    u8  i;
+    float freq = 30.0f;
+    float freq_rd;
+
+    printf("FREQ TEST START\r\n");
+
+    /* 模式 1 + 目标频率 30Hz */
+    Motor_WriteReg(0x02, 1, &mode);
+    delay_ms(200);
+
+    Motor_FloatToLittle(buf, freq);
+    Motor_WriteReg(0x04, 4, buf);
+    delay_ms(200);
+
+    /* 读回模式 */
+    if (Motor_ReadReg(0x02, 1, &mode_rd) == 1)
+        printf("mode=%u\r\n", (u16)mode_rd);
+    else
+        printf("mode read=FAIL\r\n");
+
+    /* 读回目标频率 */
+    if (Motor_ReadReg(0x04, 4, buf) == 4)
+    {
+        freq_rd = Motor_LittleToFloat(buf);
+        printf("freq raw=");
+        for (i = 0; i < 4; i++)
+            printf("%02X ", (u16)buf[i]);
+        printf("freq=%ld.%u\r\n",
+               (long)(freq_rd * 10.0f),
+               (u16)((freq_rd < 0 ? -freq_rd : freq_rd) * 10.0f) % 10);
+    }
+    else
+    {
+        printf("freq read=FAIL\r\n");
+    }
+
+    /* 写 mode 0：复现之前能转的条件 */
+    printf("START mode=0, run 3s\r\n");
+    mode = 0;
+    Motor_WriteReg(0x02, 1, &mode);
+
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+    delay_ms(250);
+
+    /* 只清频率，不动模式 */
+    printf("STOP freq=0\r\n");
+    Motor_FloatToLittle(buf, 0.0f);
+    Motor_WriteReg(0x04, 4, buf);
+
+    delay_ms(1000);
+
+    /* 读当前频率 */
+    if (Motor_ReadReg(0x24, 4, buf) == 4)
+    {
+        freq_rd = Motor_LittleToFloat(buf);
+        printf("cur_freq=%ld.%u\r\n",
+               (long)(freq_rd * 10.0f),
+               (u16)((freq_rd < 0 ? -freq_rd : freq_rd) * 10.0f) % 10);
+    }
+    else
+    {
+        printf("cur_freq read=FAIL\r\n");
+    }
+
+    printf("DONE\r\n");
+
+    while (1);
 }
