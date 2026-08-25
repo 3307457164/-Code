@@ -109,6 +109,7 @@ void main()
         if (SysTick_Timeout(&g_anim_tick,TASK_ANIM_8MS))//8msOLED显示动画刷新 
         {
             Setup_AnimTick();
+            Work_AnimTick();
             Learn_AnimTick();
         }
         if (SysTick_Timeout(&g_statemachine_tick,TASK_SM_5MS))//5ms状态机引擎

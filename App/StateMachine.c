@@ -15,8 +15,8 @@ static AppState_t g_cur_state;
 /* ©¤©¤ ×ª»»±í ©¤©¤ */
 const TransItem_t code g_trans_table[] = {
     /* ©¤©¤©¤©¤ Work Ì¬ ©¤©¤©¤©¤ */
-    {STATE_WORK,    EVENT_KEY_UP,           Running_StartOpen},
-    {STATE_WORK,    EVENT_KEY_DOWN,         Running_StartClose},
+    {STATE_WORK,    EVENT_KEY_UP,           Work_OnKeyUp},
+    {STATE_WORK,    EVENT_KEY_DOWN,         Work_OnKeyDown},
     {STATE_WORK,    EVENT_KEY_RETURN,       Work_OnReturn},
     {STATE_WORK,    EVENT_KEY_CONFIRM,      Work_OnConfirm},
     {STATE_WORK,    EVENT_PASSWORD_OK,      Work_OnPwdOk},
