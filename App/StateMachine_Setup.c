@@ -44,6 +44,8 @@ static const SetupItem_t code g_setup_menu[] = {
 #define SETUP_ROW_H       16               /* 8x16 行高 */
 #define SETUP_LIST_Y      16               /* 列表起始 Y（标题占 16px） */
 #define SETUP_HL_STEP     4                /* 每帧滑 4px，一行 4 帧滑完 */
+#define SETUP_BAR_X       125              /* 右侧滑块 X */
+#define SETUP_BAR_W       3                /* 左侧滑块宽度 */
 #define SETUP_ANGLE_READ_MS 300  /* 角度异步读发起节流：10Hz 点动 1.5°/s，300ms 一拍走 0.45°，1° 粒度留 2 倍余量 */
 
 /* ---- 编辑子界面 ---- */
@@ -144,7 +146,9 @@ static void Setup_DrawList(void)
 
     g_hl_y      = (u8)(SETUP_LIST_Y + (g_menu_index % SETUP_PAGE_SIZE) * SETUP_ROW_H);
     g_hl_target = g_hl_y;
+    g_hl_active = 0;
     OLED_ReverseArea(0, g_hl_y, 128, SETUP_ROW_H);   /* 反色 = 选中 */
+    OLED_DrawRect(SETUP_BAR_X, g_hl_y, SETUP_BAR_W, SETUP_ROW_H, OLED_FILLED);  /* 右侧滑块 */
     OLED_UpdateArea(0, 0, 128, 64);   /* full refresh, include title row */
 }
 
@@ -184,19 +188,34 @@ void Setup_ShowMenu(void)
 static void Setup_MoveTo(u8 idx)
 {
     u8 old_page, new_page;
+    u8 old_y, new_y, top;
+
+    if (g_hl_active)   /* 动画还没走完，这次按键直接丢弃 */
+        return;
 
     old_page = g_menu_index / SETUP_PAGE_SIZE;
     new_page = idx / SETUP_PAGE_SIZE;
-    g_menu_index = idx;
 
     if (old_page != new_page)
     {
+        g_menu_index = idx;
         Setup_DrawList();                    /* 跨页：整页重画，高亮直接定位 */
         return;
     }
 
-    g_hl_target = (u8)(SETUP_LIST_Y + (idx % SETUP_PAGE_SIZE) * SETUP_ROW_H);
-    g_hl_active = 1;                         /* 同页：启动滑动 */
+    old_y = (u8)(SETUP_LIST_Y + (g_menu_index % SETUP_PAGE_SIZE) * SETUP_ROW_H);
+    g_menu_index = idx;
+    new_y = (u8)(SETUP_LIST_Y + (idx % SETUP_PAGE_SIZE) * SETUP_ROW_H);
+
+    /* 选中行反色立即切换，左侧滑块再平滑滑过去 */
+    OLED_ReverseArea(0, old_y, 128, SETUP_ROW_H);
+    OLED_ReverseArea(0, new_y, 128, SETUP_ROW_H);
+    top = (old_y < new_y) ? old_y : new_y;
+    OLED_UpdateArea(0, top, 128,
+                    (u8)(((old_y > new_y ? old_y : new_y) - top) + SETUP_ROW_H));
+
+    g_hl_target = new_y;
+    g_hl_active = 1;                         /* 同页：启动滑块滑动 */
 }
 
 /* ---- 速度转字符串："100Hz" 等 ---- */
@@ -702,13 +721,14 @@ void Setup_AnimTick(void)
         g_hl_y = (u8)(g_hl_y - SETUP_HL_STEP);
     y_new = g_hl_y;
 
-    OLED_ReverseArea(0, y_old, 128, SETUP_ROW_H);
-    OLED_ReverseArea(0, y_new, 128, SETUP_ROW_H);
+    /* 只移动右侧窄滑块，不反色文字行，避免半个汉字被切花 */
+    OLED_ClearArea(SETUP_BAR_X, y_old, SETUP_BAR_W, SETUP_ROW_H);
+    OLED_DrawRect(SETUP_BAR_X, y_new, SETUP_BAR_W, SETUP_ROW_H, OLED_FILLED);
 
     y_top = (y_old < y_new) ? y_old : y_new;
     y_bot = (y_old > y_new) ? y_old : y_new;
     h     = (u8)(y_bot - y_top + SETUP_ROW_H);
-    OLED_UpdateArea(0, y_top, 128, h);
+    OLED_UpdateArea(SETUP_BAR_X, y_top, SETUP_BAR_W, h);
 }
 
 AppState_t Setup_OnKeyUp(void)
