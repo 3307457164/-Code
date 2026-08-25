@@ -327,7 +327,7 @@ void Motor_JogPoll(void)
         if ((u16)(SysTick_GetTick() - g_jog_tick) < 50)
             break;
 
-        spd = (g_jog_dir == MOTOR_JOG_UP) ? 10.0f : -10.0f;
+        spd = (g_jog_dir == MOTOR_JOG_UP) ? 25.0f : -25.0f;
 
         if (!Motor_GetPosition(&cur))
             cur = 0.0f;

@@ -1,11 +1,6 @@
-/**
- * @file    main.c
- * @brief   卷闸门控制 - 业务逻辑板主程序
- *          OLED显示 / 按键扫描 / 遥控解码 / 串口调试
- */
-
 #include "STC8H.h"
 #include "Debug.h"
+#include <stdio.h>
 #include "Key.h"
 #include "OLED.h"
 #include "wl531.h"
@@ -45,7 +40,10 @@ static AppEvent_t MapKeyToEvent(u8 key)
 static void CameraObstacle(void)//相机拍到障碍物回调函数(触发障碍物事件入队 状态机引擎取事件消费)
 {
     if (SM_GetState() == STATE_RUNNING)
-    EnQueue(&event_queue, EVENT_CAMERA_OBSTACLE);
+    {
+        printf("摄像头障碍\r\n");
+        EnQueue(&event_queue, EVENT_CAMERA_OBSTACLE);
+    }
 }
 
 u8 dev_addr = 0;
@@ -56,12 +54,13 @@ void main()
     g_statemachine_tick = 0;
     g_anim_tick = 0;
     SysTick_Init();
+    RcPair_Load();   /* 上电读配对表进 RAM */
+    Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
     Debug_Init();
     OLED_Init();
     Wl531_Init();
+    Wtn6170_Init();
     Key_Init();
-    RcPair_Load();   /* 上电读配对表进 RAM */
-    Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
     Motor_Init();
     Camera_Init(CameraObstacle);
     SM_Init();
@@ -100,7 +99,11 @@ void main()
             while ((key_event = Key_GetEvent()) != KEY_NONE)   /* 一次清空，不积压 */
             {
                 AppEvent_t evt = MapKeyToEvent(key_event);
-                if (evt != EVENT_NONE) EnQueue(&event_queue,evt);
+                if (evt != EVENT_NONE)
+                {
+                    printf("按键=%u 事件=%u\r\n", (u16)key_event, (u16)evt);
+                    EnQueue(&event_queue,evt);
+                }
             }
         }
         if (SysTick_Timeout(&g_anim_tick,TASK_ANIM_8MS))//8msOLED显示动画刷新 

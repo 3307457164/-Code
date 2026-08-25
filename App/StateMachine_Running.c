@@ -11,7 +11,11 @@
 #include "StateMachine_Work.h"
 #include "OLED.h"
 #include "Param.h"
+#include "Wtn6170.h"
 #include "SysTick.h"
+#include <stdio.h>
+
+#define RUN_DEBUG 1   /* 1=打印运行判定日志，定位偶发提前停 */
 
 /* 运行模式：Work_OnKeyUp/Work_OnKeyDown 进入前设置 */
 static u8 g_run_mode = RUN_MODE_OPEN;
@@ -87,6 +91,14 @@ AppState_t Running_StartOpen(void)
     g_pos_slow_spd = (float)g_slow_up_spd;                  /* 开门缓行速度，正 */
     g_pos_slow_deg = (float)g_slow_up_dist * deg_per_cm;    /* 缓行距离换算成角度 */
 
+#if RUN_DEBUG
+    printf("开门 目标=%ld.%u 缓行=%ld.%u\r\n",
+           (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+           (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10);
+#endif
+
+    Wtn6170_PlayLang(VOICE_OPEN_DOOR, VOICE_OPEN_DOOR_EN);   /* 开门语音 */
+
     Motor_RunToPos((float)g_run_spd, g_pos_target);
 
     return STATE_RUNNING;
@@ -145,6 +157,14 @@ AppState_t Running_StartClose(void)
     g_pos_slow_spd = -(float)g_slow_dn_spd;                 /* 关门缓行速度，负 */
     g_pos_slow_deg = (float)g_slow_dn_dist * deg_per_cm;
 
+#if RUN_DEBUG
+    printf("关门 目标=%ld.%u 缓行=%ld.%u\r\n",
+           (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+           (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10);
+#endif
+
+    Wtn6170_PlayLang(VOICE_CLOSE_DOOR, VOICE_CLOSE_DOOR_EN); /* 关门语音 */
+
     Motor_RunToPos(-(float)g_run_spd, g_pos_target);
 
     return STATE_RUNNING;
@@ -196,6 +216,7 @@ AppState_t Running_OnReturn(void)
     if (g_run_mode != RUN_MODE_STOP)
     {
         g_run_mode = RUN_MODE_STOP;
+        Wtn6170_PlayLang(VOICE_STOP, VOICE_STOP_EN);   /* 停止语音 */
         Running_Entry();            /* 重画停止界面 */
         return STATE_RUNNING;
     }
@@ -230,6 +251,11 @@ void Running_OnPosUpdate(float raw)
 
     if ((u16)(now - g_pos_run_tick) >= RUN_POS_TIMEOUT_MS)
     {
+#if RUN_DEBUG
+        printf("超时 位置=%ld.%u 目标=%ld.%u\r\n",
+               (long)raw, (u16)(raw * 10.0f) % 10,
+               (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10);
+#endif
         g_pos_run_act = 0;
         Motor_StopAt(g_pos_target);
         EnQueue(&event_queue, EVENT_RUN_COMPLETE);
@@ -258,6 +284,11 @@ void Running_OnPosUpdate(float raw)
 
         if (remaining <= g_pos_slow_deg)
         {
+#if RUN_DEBUG
+            printf("切缓行 剩余=%ld.%u 缓行角=%ld.%u\r\n",
+                   (long)remaining, (u16)(remaining * 10.0f) % 10,
+                   (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10);
+#endif
             g_slow_switched = 1;
             Motor_UpdateTarget(g_pos_slow_spd, g_pos_target);
         }
@@ -276,6 +307,14 @@ void Running_OnPosUpdate(float raw)
 
         if (g_pos_stable_cnt >= 3)
         {
+#if RUN_DEBUG
+            printf("到位 位置=%ld.%u 目标=%ld.%u 差=%ld.%u 移动=%ld.%u 计数=%u\r\n",
+                   (long)raw, (u16)(raw * 10.0f) % 10,
+                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+                   (long)diff, (u16)(diff * 10.0f) % 10,
+                   (long)move, (u16)(move * 10.0f) % 10,
+                   (u16)g_pos_stable_cnt);
+#endif
             g_pos_run_act = 0;
             Motor_StopAt(g_pos_target);
             EnQueue(&event_queue, EVENT_RUN_COMPLETE);
@@ -285,5 +324,7 @@ void Running_OnPosUpdate(float raw)
     {
         g_pos_stable_cnt = 0;
     }
+
+
 }
 

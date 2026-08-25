@@ -4,6 +4,7 @@
 #include "Motor.h"
 #include "Param.h"
 #include "SysTick.h"
+#include "Wtn6170.h"
 
 /* ---- 菜单项类型 ---- */
 #define SETUP_ITEM_NUM    0
@@ -65,6 +66,18 @@ static u8 g_save_tick   = 0;
 static u16 g_angle_read_tick = 0;  /* 角度读发起节流时刻（xdata 初值无效，Setup_DrawEdit 里重赋） */
 static float g_edit_real;        /* 编辑界面最近一次真实角度（异步读缓存） */
 static u8    g_edit_valid;       /* 1=缓存有效 */
+
+static u8    g_angle_touched = 0; /* 1=角度编辑时已点动过 */
+
+/* ---- 待保存参数：长按确认前不参与 Work/Running ---- */
+static float g_pend_lim_up = DEFAULT_LIM_UP;
+static float g_pend_lim_dn = DEFAULT_LIM_DN;
+static u8    g_pend_slow_up_spd  = DEFAULT_SLOW_SPD;
+static u8    g_pend_slow_dn_spd  = DEFAULT_SLOW_SPD;
+static u8    g_pend_slow_up_dist = DEFAULT_SLOW_DIST;
+static u8    g_pend_slow_dn_dist = DEFAULT_SLOW_DIST;
+static u8    g_pend_run_spd      = DEFAULT_RUN_SPD;
+static u16   g_pend_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 static u16   g_edit_angle_shown; /* 上次上屏的当前角度(整数度 0~360)，变了才刷 */
 
 /* ---- 方向选择框状态 ---- */
@@ -145,6 +158,16 @@ void Setup_Init(void)
     g_edit_real        = 0.0f;
     g_edit_valid       = 0;
     g_edit_angle_shown = 0xFFFF;
+    g_pend_lim_up = g_lim_up;
+    g_pend_lim_dn = g_lim_dn;
+    g_pend_slow_up_spd  = g_slow_up_spd;
+    g_pend_slow_dn_spd  = g_slow_dn_spd;
+    g_pend_slow_up_dist = g_slow_up_dist;
+    g_pend_slow_dn_dist = g_slow_dn_dist;
+    g_pend_run_spd      = g_run_spd;
+    g_pend_door_height_cm = g_door_height_cm;
+
+    g_angle_touched  = 0;
     g_save_show        = 0;
     g_save_tick        = 0;
 	  g_height_val = DEFAULT_DOOR_HEIGHT_CM;
@@ -356,16 +379,37 @@ static void Setup_WheelInit(u8 edit)
         g_edit_tbl     = g_tbl_dist;
         g_edit_tbl_max = DIST_MAX_INDEX;
         g_edit_unit    = 1;
-        val = (g_edit_item == 5) ? g_slow_up_dist : g_slow_dn_dist;
+        if (g_edit_item == 5)
+        {
+            g_pend_slow_up_dist = g_slow_up_dist;
+            val = g_pend_slow_up_dist;
+        }
+        else
+        {
+            g_pend_slow_dn_dist = g_slow_dn_dist;
+            val = g_pend_slow_dn_dist;
+        }
     }
     else /* SETUP_EDIT_SPEED */
     {
         g_edit_tbl     = g_tbl_speed;
         g_edit_tbl_max = SPD_MAX_INDEX;
         g_edit_unit    = 0;
-        if (g_edit_item == 3)      val = g_slow_up_spd;
-        else if (g_edit_item == 4) val = g_slow_dn_spd;
-        else                       val = g_run_spd;   /* 整体运行速度 */
+        if (g_edit_item == 3)
+        {
+            g_pend_slow_up_spd = g_slow_up_spd;
+            val = g_pend_slow_up_spd;
+        }
+        else if (g_edit_item == 4)
+        {
+            g_pend_slow_dn_spd = g_slow_dn_spd;
+            val = g_pend_slow_dn_spd;
+        }
+        else
+        {
+            g_pend_run_spd = g_run_spd;
+            val = g_pend_run_spd;
+        }
     }
 
     g_spd_index = 0;
@@ -381,27 +425,28 @@ static void Setup_WheelInit(u8 edit)
     g_spd_pending = 0;
 }
 
-/* ---- 滚轮编辑确认：当前选中值写回对应参数（上/下缓行速度、上/下缓行距离、整体速度） ---- */
+/* ---- 滚轮编辑确认：当前选中值写回对应待保存参数（上/下缓行速度、上/下缓行距离、整体速度） ---- */
 static void Setup_ApplyWheel(void)
 {
     u8 val = g_edit_tbl[g_spd_index];
 
     if (g_edit_item == 3)
-        g_slow_up_spd = val;
+        g_pend_slow_up_spd = val;
     else if (g_edit_item == 4)
-        g_slow_dn_spd = val;
+        g_pend_slow_dn_spd = val;
     else if (g_edit_item == 5)
-        g_slow_up_dist = val;
+        g_pend_slow_up_dist = val;
     else if (g_edit_item == 6)
-        g_slow_dn_dist = val;
+        g_pend_slow_dn_dist = val;
     else if (g_edit_item == 7)
-        g_run_spd = val;
+        g_pend_run_spd = val;
 }
 
 /* 进入门高编辑：从当前保存值开始 */
 static void Height_Init(void)
 {
-    g_height_val = g_door_height_cm;
+    g_pend_door_height_cm = g_door_height_cm;
+    g_height_val = g_pend_door_height_cm;
     if (g_height_val < DOOR_HEIGHT_MIN)
         g_height_val = DOOR_HEIGHT_MIN;
     if (g_height_val > DOOR_HEIGHT_MAX)
@@ -445,16 +490,55 @@ static void Height_Step(int8 dir)
     OLED_UpdateArea(44, 24, 40, 16);
 }
 
-/* 门高编辑确认：写回参数 */
+/* 门高编辑确认：写回待保存参数 */
 static void Height_Apply(void)
 {
-    g_door_height_cm = g_height_val;
+    g_pend_door_height_cm = g_height_val;
 }
 
 
 /* Setup_DrawEdit：目标行=已存限位，当前行=连续实时角度
  * 注意：这里不阻塞读电机。进入/重绘直接用异步读缓存 g_edit_real，
  * 实时刷新由 Setup_EditTick 的异步读完成，保证方向框动画不被读超时卡帧。 */
+/**
+ * @brief 将当前正在编辑的数值写入待保存参数
+ *
+ * 这里只更新临时参数，不影响 Work/Running 正在使用的值。
+ * 长按保存时通过 Setup_CommitPending() 一次性写回正在使用的参数并保存 EEPROM。
+ */
+static void Setup_ApplyEditToPending(void)
+{
+    if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE)
+    {
+        if (!g_angle_touched || !g_edit_valid)
+            return;
+        if (g_edit_item == 1)
+            g_pend_lim_up = g_edit_real;
+        else if (g_edit_item == 2)
+            g_pend_lim_dn = g_edit_real;
+    }
+    else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+        Height_Apply();
+    else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
+             g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)
+        Setup_ApplyWheel();
+}
+
+/**
+ * @brief 长按保存时把待保存参数写回正在使用的参数
+ */
+static void Setup_CommitPending(void)
+{
+    g_lim_up = g_pend_lim_up;
+    g_lim_dn = g_pend_lim_dn;
+    g_slow_up_spd  = g_pend_slow_up_spd;
+    g_slow_dn_spd  = g_pend_slow_dn_spd;
+    g_slow_up_dist = g_pend_slow_up_dist;
+    g_slow_dn_dist = g_pend_slow_dn_dist;
+    g_run_spd      = g_pend_run_spd;
+    g_door_height_cm = g_pend_door_height_cm;
+}
+
 static void Setup_DrawEdit(void)
 {
     float ang;
@@ -487,24 +571,14 @@ static void Setup_DrawEdit(void)
     g_angle_read_tick = (u16)(SysTick_GetTick() - SETUP_ANGLE_READ_MS);  /* 首拍立即发起异步读 */
 }
 
-/* ---- 编辑界面 8ms 心跳：保存提示 + 速度滚动 + 方向框滑动 + 角度刷新 ---- */
+/**
+ * @brief 编辑界面 8ms 心跳
+ *
+ * 门高由按键事件驱动；速度/距离轮盘负责滚动动画；
+ * 角度界面负责方向框滑动并轮询异步位置读取。
+ */
 static void Setup_EditTick(void)
 {
-    if (g_save_show)
-    {
-        if (++g_save_tick >= SETUP_SAVE_TICKS)
-        {
-            g_save_show = 0;
-						if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE)
-								Setup_DrawEdit();       /* 回角度界面 */
-						else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
-								Height_Draw();          /* 回门高界面 */
-						else
-								Speed_Draw();           /* 回轮盘界面（速度/距离） */
-        }
-        return;
-    }
-
     /* 门高：加减由 KEY_UP_LONG / KEY_DOWN_LONG 事件驱动 */
     if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
         return;
@@ -587,17 +661,31 @@ static void Setup_EditTick(void)
     }
 }
 
-/* 动画帧：主循环每 ~8ms 调一次 */
+/**
+ * @brief 动画帧，主循环约每 8ms 调用一次
+ *
+ * 编辑界面刷新、菜单保存提示倒计时、菜单高亮动画都在这里推进。
+ */
 void Setup_AnimTick(void)
 {
     u8 y_old, y_new, y_top, y_bot, h;
 
-    if (SM_GetState() != STATE_SETUP)   /* 上电 xdata 是垃圾值，非 Setup 态不干活 */
+    if (SM_GetState() != STATE_SETUP)
         return;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
         Setup_EditTick();
+        return;
+    }
+
+    if (g_save_show)
+    {
+        if (++g_save_tick >= SETUP_SAVE_TICKS)
+        {
+            g_save_show = 0;
+            Setup_ShowMenu();
+        }
         return;
     }
 
@@ -614,7 +702,6 @@ void Setup_AnimTick(void)
         g_hl_y = (u8)(g_hl_y - SETUP_HL_STEP);
     y_new = g_hl_y;
 
-    /* 旧位置取消反色 + 新位置反色，合并区域一次推送 */
     OLED_ReverseArea(0, y_old, 128, SETUP_ROW_H);
     OLED_ReverseArea(0, y_new, 128, SETUP_ROW_H);
 
@@ -713,6 +800,12 @@ AppState_t Setup_OnConfirm(void)
             g_frame_x    = FRAME_LEFT;   /* 方向框复位：默认框住上 */
             g_frame_tg   = FRAME_LEFT;
             g_frame_act  = 0;
+
+            g_angle_touched = 0;
+            if (g_edit_item == 1)
+                g_pend_lim_up = g_lim_up;
+            else
+                g_pend_lim_dn = g_lim_dn;
             g_edit_angle_shown = 0xFFFF; /* 强制首帧上屏 */
             Setup_DrawEdit();
         }
@@ -734,22 +827,26 @@ AppState_t Setup_OnConfirm(void)
     return STATE_SETUP;
 }
 
-/* 返回键：编辑模式退出回菜单；菜单模式回 Work */
+/**
+ * @brief 返回键处理
+ *
+ * 编辑界面退出时先把修改写入待保存参数并回到 Setup 菜单，
+ * 不会改动 Work/Running 正在使用的值；菜单模式下返回 Work。
+ * 只有菜单长按确认才会真正写回参数并保存。
+ */
 AppState_t Setup_OnBack(void)
 {
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
         Motor_Stop();
-        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
+
+        if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE && g_angle_touched)
         {
-            Height_Apply();                /* 门高：退出即保存 */
-            Param_Save();
+            if (Motor_GetPosition(&g_edit_real))
+                g_edit_valid = 1;
         }
-        else if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
-        {
-            Setup_ApplyWheel();            /* 轮盘：退出即保存 */
-            Param_Save();
-        }
+
+        Setup_ApplyEditToPending();
         g_setup_mode = SETUP_MODE_MENU;
         Setup_ShowMenu();
         return STATE_SETUP;
@@ -769,6 +866,7 @@ AppState_t Setup_JogUp(void)
         }
         if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
             return STATE_SETUP;    /* 速度项按下沿不点动 */
+        g_angle_touched = 1;
         Motor_JogStart(MOTOR_JOG_UP);  /* 非阻塞：只记方向+发写帧，动画不卡 */
         if (g_frame_x != FRAME_LEFT)   /* 框滑到左：指示向上 */
         {
@@ -790,6 +888,7 @@ AppState_t Setup_JogDn(void)
         }
         if (g_setup_menu[g_edit_item].edit != SETUP_EDIT_ANGLE)
             return STATE_SETUP;    /* 速度项按下沿不点动 */
+        g_angle_touched = 1;
         Motor_JogStart(MOTOR_JOG_DN);  /* 非阻塞：只记方向+发写帧，动画不卡 */
         if (g_frame_x != FRAME_RIGHT)  /* 框滑到右：指示向下 */
         {
@@ -811,40 +910,21 @@ AppState_t Setup_JogStop(void)
     return STATE_SETUP;
 }
 
-/* Setup_OnSaveLong：真保存 */
+/**
+ * @brief 从 Setup 主菜单保存全部参数
+ *
+ * 只有菜单模式下的长按确认才保存。先把待保存参数写回正在使用的
+ * 参数，再调用一次 Param_Save() 持久化所有参数。
+ */
 AppState_t Setup_OnSaveLong(void)
 {
-    if (g_setup_mode != SETUP_MODE_EDIT)
+    if (g_setup_mode != SETUP_MODE_MENU)
         return STATE_SETUP;
 
-    Motor_Stop();
-
-    /* 角度项：用异步读缓存的真实角度存入对应限位；滚轮项：当前选中值写回参数；都写 EEPROM */
-    if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_ANGLE && g_edit_valid)
-    {
-        float ang = g_edit_real;
-        if (g_edit_item == 1)
-        {
-            g_lim_up = ang;
-            Param_Save();
-        }
-        else if (g_edit_item == 2)
-        {
-            g_lim_dn = ang;
-            Param_Save();
-        }
-    }
-		else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
-    {
-        Height_Apply();
-        Param_Save();
-    }
-    else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
-             g_setup_menu[g_edit_item].edit == SETUP_EDIT_DIST)
-    {
-        Setup_ApplyWheel();
-        Param_Save();
-    }
+    //Motor_Stop();
+    Setup_CommitPending();
+    Param_Save();
+    Wtn6170_PlayLang(VOICE_SAVE, VOICE_SAVE_EN);   /* 保存语音 */
 
     g_save_show = 1;
     g_save_tick = 0;

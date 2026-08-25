@@ -92,5 +92,6 @@ typedef enum {
 
 void Wtn6170_Init(void);
 void Wtn6170_Play(u8 addr);
+void Wtn6170_PlayLang(u8 cn_addr, u8 en_addr); /* 根据当前语言播放中文/英文语音 */
 
 #endif

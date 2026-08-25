@@ -3,6 +3,7 @@
 #include "StateMachine_Setup.h"
 #include "StateMachine_Running.h"
 #include "StateMachine_Learn.h"
+#include <stdio.h>
 
 #define EVENT_QUEUE_SIZE 16
 Queue_t event_queue;
@@ -89,11 +90,13 @@ void SM_Run(void)
 
     if (! Dequeue(&event_queue,(u8*)&event))return;//取事件出来执行
     if (event == EVENT_NONE) return;
+
     for (i = 0; i < TRANS_TABLE_SIZE; i++)
     {
         if (g_trans_table[i].cur_state == g_cur_state && g_trans_table[i].event == event)
         {
             AppState_t new_state = g_trans_table[i].action();//C隐式写法 等价于new_state = (*(g_trans_table[i].action))();   /* 显式版 */
+            printf("状态 %u -> %u (事件%u)\r\n", (u16)g_cur_state, (u16)new_state, (u16)event);
             if (new_state != g_cur_state)//状态改变
             {
                 g_cur_state = new_state;
