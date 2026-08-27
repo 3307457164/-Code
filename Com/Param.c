@@ -8,6 +8,9 @@
 #include "Param.h"
 #include "EEPROM.h"
 
+#define PARAM_LANG_OFFSET 18   /* 语言标志：参数记录后单独 1 字节 */
+extern u8 g_lang_cn;           /* 1=中文 0=英文，定义在 StateMachine_Setup.c */
+
 #define PARAM_MAGIC0   0x5A
 #define PARAM_MAGIC1   0xA5
 
@@ -60,9 +63,13 @@ static void Param_ToBuf(u8 *b)
 void Param_Load(void)
 {
     u8 b[18];
+    u8 lang;
     u32 v;
 
     Eeprom_Read(EEPROM_ADDR_PARAM, b, 18);
+    lang = Eeprom_ReadByte(EEPROM_ADDR_PARAM + PARAM_LANG_OFFSET);
+    if (lang <= 1)
+        g_lang_cn = lang;
 
     if (b[0] != PARAM_MAGIC0 || b[1] != PARAM_MAGIC1 ||
         b[17] != Param_Xor(b, 17))
@@ -102,4 +109,5 @@ void Param_Save(void)
     Param_ToBuf(b);
     Eeprom_EraseSector(EEPROM_ADDR_PARAM);
     Eeprom_Write(EEPROM_ADDR_PARAM, b, 18);
+    Eeprom_WriteByte(EEPROM_ADDR_PARAM + PARAM_LANG_OFFSET, g_lang_cn ? 1 : 0);
 }

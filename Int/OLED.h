@@ -14,6 +14,7 @@
 #include "STC8G_H_I2C.h"
 #include "STC8G_H_Switch.h"
 #include "OLED_Data.h"
+#include "STC8G_H_Delay.h"
 
 /* ---- ×ÖÌå³ß´ç ---- */
 #define OLED_8X16       8

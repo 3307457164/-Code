@@ -51,11 +51,12 @@ static const SetupItem_t code g_setup_menu[] = {
 /* ---- 编辑子界面 ---- */
 #define SETUP_MODE_MENU  0
 #define SETUP_MODE_EDIT  1
+#define SETUP_MODE_LANG  2
 #define SETUP_SAVE_TICKS 125    /* "保存"停留约 1s（125 x 8ms） */
 
 /* ---- 当前状态 ---- */
 static u8 g_menu_index = 0;   /* 当前选中项 */
-u8 g_lang_cn    = 1;   /* 1=中文 0=英文（以后存 EEPROM） */
+u8 g_lang_cn    = 1;   /* 1=中文 0=英文，由 Param_Load 从 EEPROM 恢复 */
 static u8 g_hl_y       = SETUP_LIST_Y;     /* 高亮条当前 Y */
 static u8 g_hl_target  = SETUP_LIST_Y;     /* 高亮条目标 Y */
 static u8 g_hl_active  = 0;                /* 动画进行中 */
@@ -182,6 +183,23 @@ void Setup_Init(void)
 void Setup_ShowMenu(void)
 {
     Setup_DrawList();
+}
+
+/* 画语言切换子界面：双语言提示，按确认后才切换 */
+static void Setup_DrawLang(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(0, 16, (char *)"按确认键切换英文", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"OK to switch EN", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(0, 16, (char *)"按确认键切换中文", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"OK to switch CN", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
 }
 
 /* 移动选中：同页用滑动动画，跨页直接重画 */
@@ -698,6 +716,9 @@ void Setup_AnimTick(void)
         return;
     }
 
+    if (g_setup_mode == SETUP_MODE_LANG)
+        return;
+
     if (g_save_show)
     {
         if (++g_save_tick >= SETUP_SAVE_TICKS)
@@ -735,6 +756,9 @@ AppState_t Setup_OnKeyUp(void)
 {
     u8 idx;
 
+    if (g_setup_mode == SETUP_MODE_LANG)
+        return STATE_SETUP;
+
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
         if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_SPEED ||
@@ -752,6 +776,9 @@ AppState_t Setup_OnKeyUp(void)
 AppState_t Setup_OnKeyDown(void)
 {
     u8 idx;
+
+    if (g_setup_mode == SETUP_MODE_LANG)
+        return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
     {
@@ -792,8 +819,18 @@ AppState_t Setup_OnConfirm(void)
 {
     const SetupItem_t *item;
 
+    if (g_save_show)   /* 保存提示期间忽略确认键，防止遥控释放补发的短按误进选项 */
+        return STATE_SETUP;
+
     if (g_setup_mode == SETUP_MODE_EDIT)
         return STATE_SETUP;
+
+    if (g_setup_mode == SETUP_MODE_LANG)
+    {
+        g_lang_cn = !g_lang_cn;
+        Setup_DrawLang();
+        return STATE_SETUP;
+    }
 
     item = &g_setup_menu[g_menu_index];
 
@@ -802,8 +839,8 @@ AppState_t Setup_OnConfirm(void)
 
     if (item->type == SETUP_ITEM_LANG)
     {
-        g_lang_cn = !g_lang_cn;
-        Setup_ShowMenu();
+        g_setup_mode = SETUP_MODE_LANG;
+        Setup_DrawLang();
         return STATE_SETUP;
     }
 
@@ -867,6 +904,13 @@ AppState_t Setup_OnBack(void)
         }
 
         Setup_ApplyEditToPending();
+        g_setup_mode = SETUP_MODE_MENU;
+        Setup_ShowMenu();
+        return STATE_SETUP;
+    }
+
+    if (g_setup_mode == SETUP_MODE_LANG)
+    {
         g_setup_mode = SETUP_MODE_MENU;
         Setup_ShowMenu();
         return STATE_SETUP;

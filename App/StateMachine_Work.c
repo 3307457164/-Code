@@ -35,7 +35,7 @@ static void Work_DrawMain(void)
     OLED_ShowString(0, 16, (char *)(g_lang_cn ? "上限角:" : "Upper:"), OLED_8X16);
     OLED_ShowString(0, 32, (char *)(g_lang_cn ? "下限角:" : "Lower:"), OLED_8X16);
     Work_DrawBottom();
-	  OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);
+	OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);
     OLED_ShowFloatNum(56, 16, g_lim_up, 3, 1, OLED_8X16);
     OLED_ShowFloatNum(56, 32, g_lim_dn, 3, 1, OLED_8X16);
     OLED_UpdateArea(0, 0, 128, 64);
@@ -66,7 +66,7 @@ static u8 Work_CanMove(void)
     {
         if (!Motor_GetPosition(&g_work_cur_angle))
             return 0;
-        g_work_cur_valid = 1;
+        g_work_cur_valid = 1;//读取成功置位1
     }
     return Work_AngleInRange(g_work_cur_angle);
 }
@@ -194,4 +194,62 @@ AppState_t Work_OnPwdOk(void)
 AppState_t Work_OnConfirmLong(void)
 {
     return STATE_SETUP;
+}
+
+/**
+ * @brief 开机动画：动态进度条（3秒），带语言切换标题
+ * @note  依赖外部全局标志 g_lang_cn（1=中文，0=英文）
+ *        需要 delay_ms() 毫秒延时函数
+ */
+void OLED_BootAnimation(void)
+{
+    u8 i, progress;
+    // 进度条参数（居中放置）
+    u8 bar_x = 29, bar_y = 40, bar_w = 70, bar_h = 10;
+		u8 num_x;
+    // 1. 清屏并显示标题（根据语言切换）
+    OLED_Clear();
+    OLED_Update();
+
+    if (g_lang_cn) {
+        // 中文：7个汉字，每个16像素宽，总宽112
+        u8 x = (128 - 7 * 16) / 2;   // x = 8
+        OLED_ShowString(x, 10, "系统初始化...", OLED_8X16);
+    } else {
+        // 英文："System Init..." 共12个字符，每个8像素宽，总宽96
+        u8 x = (128 - 12 * 8) / 2;   // x = 16
+        OLED_ShowString(x, 10, "System Init...", OLED_8X16);
+    }
+    OLED_Update();
+
+    // 2. 循环 60 帧，每帧 50ms → 总 3s
+    for (i = 0; i < 60; i++) {
+        progress = (i + 1) * 100 / 60;   // 进度 1% ~ 100%
+
+        // 清除进度条区域（包括边框外围，避免残影）
+        OLED_ClearArea(bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2);
+
+        // 画边框（空心矩形）
+        OLED_DrawRect(bar_x, bar_y, bar_w, bar_h, OLED_UNFILLED);
+
+        // 画填充部分（实心矩形）
+        if (progress > 0) {
+            u8 fill_w = (u32)progress * bar_w / 100;
+            if (fill_w > 0)
+                OLED_DrawRect(bar_x, bar_y, fill_w, bar_h, OLED_FILLED);
+        }
+
+        // 显示百分比数字（右侧，三位补零）
+        num_x = bar_x + bar_w + 2;
+        OLED_ShowNum(num_x, bar_y, progress, 3, OLED_6X8);
+        OLED_ShowChar(num_x + 3 * 6, bar_y, '%', OLED_6X8);
+
+        // 刷新屏幕
+        OLED_Update();
+        delay_ms(30);   // 每帧延时
+    }
+
+    // 3. 动画结束，清屏（准备后续界面）
+    OLED_Clear();
+    OLED_Update();
 }

@@ -15,4 +15,5 @@ AppState_t Work_OnConfirm(void);
 AppState_t Work_OnPwdOk(void);
 AppState_t Work_OnConfirmLong(void);
 
+void OLED_BootAnimation(void);//¿ª»ú¶¯»­
 #endif

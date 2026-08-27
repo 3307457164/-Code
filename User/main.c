@@ -63,21 +63,22 @@ void main()
     Key_Init();
     Motor_Init();
     Camera_Init(CameraObstacle);
+		OLED_BootAnimation();
     SM_Init();
     EA = 1;                 
     printf("Init Succes\r\n");
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
+//    delay_ms(250);
     
         /* 读设备地址 */
     if (Motor_GetDeviceAddr(&dev_addr))
@@ -101,7 +102,7 @@ void main()
                 AppEvent_t evt = MapKeyToEvent(key_event);
                 if (evt != EVENT_NONE)
                 {
-                    printf("按键=%u 事件=%u\r\n", (u16)key_event, (u16)evt);
+                    //printf("按键=%u 事件=%u\r\n", (u16)key_event, (u16)evt);
                     EnQueue(&event_queue,evt);
                 }
             }
