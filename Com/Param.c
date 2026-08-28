@@ -1,18 +1,17 @@
 /**
  * @file    Param.c
  * @brief   电机参数保存 - EEPROM 扇区 1 (0x0200)
- * @note    布局 16 字节: 魔数2 + 上限4 + 下限4 + 上缓速1 + 下缓速1
- *          + 上缓距1 + 下缓距1 + 运行速1 + XOR校验1
- *          校验失败回默认值，不覆盖 EEPROM（下次保存时写回）
+ * @note    所有参数合并为一个 30 字节记录：
+ *          魔数2 + 编码器参数 + 语言 + 控制模式 + 限位参数 + XOR校验
  */
 #include "Param.h"
 #include "EEPROM.h"
 
-#define PARAM_LANG_OFFSET 18   /* 语言标志：参数记录后单独 1 字节 */
-extern u8 g_lang_cn;           /* 1=中文 0=英文，定义在 StateMachine_Setup.c */
-
+#define PARAM_SIZE     30
 #define PARAM_MAGIC0   0x5A
 #define PARAM_MAGIC1   0xA5
+
+extern u8 g_lang_cn;   /* 1=中文 0=英文 */
 
 float g_lim_up = DEFAULT_LIM_UP;
 float g_lim_dn = DEFAULT_LIM_DN;
@@ -23,7 +22,17 @@ u8 g_slow_dn_dist = DEFAULT_SLOW_DIST;
 u8 g_run_spd      = DEFAULT_RUN_SPD;
 u16 g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 
+u8 g_control_mode = CONTROL_ENCODER;
+u8 g_boot_flag    = 0;
 
+u16 g_limit_door_height_cm = 0;
+u16 g_limit_slow_up_cm     = 0;
+u16 g_limit_slow_dn_cm     = 0;
+u8  g_limit_run_spd        = 50;
+u8  g_limit_slow_up_spd    = 10;
+u8  g_limit_slow_dn_spd    = 10;
+
+/*对需要存储的数据做一个校验字节 上电取出数据的时候的时候会再算一遍再和存储的校验数据比对*/
 static u8 Param_Xor(const u8 *b, u8 len)
 {
     u8 i, x = 0;
@@ -32,6 +41,7 @@ static u8 Param_Xor(const u8 *b, u8 len)
     return x;
 }
 
+/*把参数组装装入buf数组(包括校验数据)*/
 static void Param_ToBuf(u8 *b)
 {
     u32 v;
@@ -53,26 +63,39 @@ static void Param_ToBuf(u8 *b)
     b[13] = g_slow_dn_dist;
     b[14] = g_run_spd;
 
-    /* 门高，u16 小端 */
     b[15] = (u8)g_door_height_cm;
     b[16] = (u8)(g_door_height_cm >> 8);
 
-    b[17] = Param_Xor(b, 17);
+    b[17] = g_lang_cn ? 1 : 0;
+    b[18] = g_control_mode;
+    b[19] = g_boot_flag;
+
+    b[20] = (u8)g_limit_door_height_cm;
+    b[21] = (u8)(g_limit_door_height_cm >> 8);
+
+    b[22] = (u8)g_limit_slow_up_cm;
+    b[23] = (u8)(g_limit_slow_up_cm >> 8);
+
+    b[24] = (u8)g_limit_slow_dn_cm;
+    b[25] = (u8)(g_limit_slow_dn_cm >> 8);
+
+    b[26] = g_limit_run_spd;
+    b[27] = g_limit_slow_up_spd;
+    b[28] = g_limit_slow_dn_spd;
+
+    b[29] = Param_Xor(b, 29);
 }
 
+/*上电后把EEPROM数据取出装载到程序运行全局变量中*/
 void Param_Load(void)
 {
-    u8 b[18];
-    u8 lang;
+    u8 b[PARAM_SIZE];
     u32 v;
 
-    Eeprom_Read(EEPROM_ADDR_PARAM, b, 18);
-    lang = Eeprom_ReadByte(EEPROM_ADDR_PARAM + PARAM_LANG_OFFSET);
-    if (lang <= 1)
-        g_lang_cn = lang;
+    Eeprom_Read(EEPROM_ADDR_PARAM, b, PARAM_SIZE);
 
     if (b[0] != PARAM_MAGIC0 || b[1] != PARAM_MAGIC1 ||
-        b[17] != Param_Xor(b, 17))
+        b[29] != Param_Xor(b, 29))
     {
         g_lim_up = DEFAULT_LIM_UP;
         g_lim_dn = DEFAULT_LIM_DN;
@@ -82,6 +105,17 @@ void Param_Load(void)
         g_slow_dn_dist = DEFAULT_SLOW_DIST;
         g_run_spd      = DEFAULT_RUN_SPD;
         g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
+
+        g_lang_cn       = 1;
+        g_control_mode  = CONTROL_ENCODER;
+        g_boot_flag     = 0;
+
+        g_limit_door_height_cm = 0;
+        g_limit_slow_up_cm     = 0;
+        g_limit_slow_dn_cm     = 0;
+        g_limit_run_spd        = 50;
+        g_limit_slow_up_spd    = 10;
+        g_limit_slow_dn_spd    = 10;
         return;
     }
 
@@ -100,14 +134,40 @@ void Param_Load(void)
     g_door_height_cm = (u16)b[15] | ((u16)b[16] << 8);
     if (g_door_height_cm < 50 || g_door_height_cm > 999)
         g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
+
+    g_lang_cn = (b[17] <= 1) ? b[17] : 1;
+    g_control_mode = (b[18] <= 1) ? b[18] : CONTROL_ENCODER;
+    g_boot_flag    = (b[19] <= 1) ? b[19] : 0;
+
+    g_limit_door_height_cm = (u16)b[20] | ((u16)b[21] << 8);
+    g_limit_slow_up_cm     = (u16)b[22] | ((u16)b[23] << 8);
+    g_limit_slow_dn_cm     = (u16)b[24] | ((u16)b[25] << 8);
+
+    g_limit_run_spd     = b[26];
+    g_limit_slow_up_spd = b[27];
+    g_limit_slow_dn_spd = b[28];
+
+    if (g_limit_door_height_cm > 999)
+        g_limit_door_height_cm = 0;
+    if (g_limit_slow_up_cm > 999)
+        g_limit_slow_up_cm = 0;
+    if (g_limit_slow_dn_cm > 999)
+        g_limit_slow_dn_cm = 0;
+
+    if (g_limit_run_spd == 0 || g_limit_run_spd > 100)
+        g_limit_run_spd = 50;
+    if (g_limit_slow_up_spd == 0 || g_limit_slow_up_spd > 100)
+        g_limit_slow_up_spd = 10;
+    if (g_limit_slow_dn_spd == 0 || g_limit_slow_dn_spd > 100)
+        g_limit_slow_dn_spd = 10;
 }
 
+/*参数保存 触发一次保存存所有数据*/
 void Param_Save(void)
 {
-    u8 b[18];
+    u8 b[PARAM_SIZE];
 
     Param_ToBuf(b);
     Eeprom_EraseSector(EEPROM_ADDR_PARAM);
-    Eeprom_Write(EEPROM_ADDR_PARAM, b, 18);
-    Eeprom_WriteByte(EEPROM_ADDR_PARAM + PARAM_LANG_OFFSET, g_lang_cn ? 1 : 0);
+    Eeprom_Write(EEPROM_ADDR_PARAM, b, PARAM_SIZE);
 }

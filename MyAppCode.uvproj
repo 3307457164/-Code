@@ -324,7 +324,7 @@
               <MiscControls></MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath>.\User;.\Com;.\Int;.\App;.\DriLib</IncludePath>
+              <IncludePath>.\User;.\DriLib;.\Com;.\Int;.\EncApp;.\LimApp</IncludePath>
             </VariousControls>
           </C51>
           <Ax51>
@@ -390,6 +390,11 @@
               <FileName>SysTick.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\User\SysTick.c</FilePath>
+            </File>
+            <File>
+              <FileName>ModeSelect.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\ModeSelect.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -524,32 +529,52 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>App</GroupName>
+          <GroupName>EncApp</GroupName>
           <Files>
             <File>
               <FileName>StateMachine.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\App\StateMachine.c</FilePath>
-            </File>
-            <File>
-              <FileName>StateMachine_Work.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\App\StateMachine_Work.c</FilePath>
-            </File>
-            <File>
-              <FileName>StateMachine_Setup.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\App\StateMachine_Setup.c</FilePath>
-            </File>
-            <File>
-              <FileName>StateMachine_Running.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\App\StateMachine_Running.c</FilePath>
+              <FilePath>.\EncApp\StateMachine.c</FilePath>
             </File>
             <File>
               <FileName>StateMachine_Learn.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\App\StateMachine_Learn.c</FilePath>
+              <FilePath>.\EncApp\StateMachine_Learn.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Running.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\EncApp\StateMachine_Running.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Setup.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\EncApp\StateMachine_Setup.c</FilePath>
+            </File>
+            <File>
+              <FileName>StateMachine_Work.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\EncApp\StateMachine_Work.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>LimApp</GroupName>
+          <Files>
+            <File>
+              <FileName>LStateMachine.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine.c</FilePath>
+            </File>
+            <File>
+              <FileName>LStateMachine_Setup.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine_Setup.c</FilePath>
+            </File>
+            <File>
+              <FileName>LStateMachine_Work.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine_Work.c</FilePath>
             </File>
           </Files>
         </Group>

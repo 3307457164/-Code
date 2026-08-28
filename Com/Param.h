@@ -1,7 +1,3 @@
-/**
- * @file    Param.h
- * @brief   电机参数保存（EEPROM 扇区 1） - 上下限位角度
- */
 #ifndef __PARAM_H
 #define __PARAM_H
 
@@ -16,6 +12,12 @@
 #define DEFAULT_RUN_SPD   50     /* 整体运行速度默认 (Hz) */
 #define DEFAULT_DOOR_HEIGHT_CM  300   /* 门高默认值 (cm) */
 
+#define CONTROL_ENCODER  0 /* 出厂选择编码器模式 */ 
+#define CONTROL_LIMIT    1 /*出厂选择限位开关模式*/
+
+extern u8 g_control_mode;/*上电根据标志位来进入限位开模式还是编码器模式*/
+extern u8 g_boot_flag;	 /* 为0表示没有选择模式 第一次上电会进入模式选择*/
+
 extern float g_lim_up;    /* 上限位角度（连续角 0~360） */
 extern float g_lim_dn;    /* 下限位角度 */
 extern u8 g_slow_up_spd;  /* 上缓行速度 (Hz) */
@@ -25,6 +27,12 @@ extern u8 g_slow_dn_dist; /* 下缓行距离 (cm) */
 extern u8 g_run_spd;      /* 整体运行速度 (Hz) */
 extern u16 g_door_height_cm;   /* 门高 (cm) */
 
+extern u16 g_limit_door_height_cm; //限位开关模式下门高
+extern u16 g_limit_slow_up_cm;		 //限位开关模式下上缓行距离
+extern u16 g_limit_slow_dn_cm;		 //限位开关模式下下缓行距离
+extern u8  g_limit_run_spd;				 //限位开关模式下运行速度
+extern u8  g_limit_slow_up_spd;		 //限位开关模式下上缓行速度
+extern u8  g_limit_slow_dn_spd;    //限位开关模式下下缓行速度
 
 void Param_Load(void);    /* 上电调用：读 EEPROM，校验失败用默认值 */
 void Param_Save(void);    /* 保存到 EEPROM（擦扇区+写） */

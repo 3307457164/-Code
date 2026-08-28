@@ -14,10 +14,12 @@
 #include "RcPair.h"        
 #include "Param.h"    
 #include "Camera.h"     
+#include "ModeSelect.h"
+#include "LStateMachine.h"
 
 static u16 g_key_tick,g_statemachine_tick,g_anim_tick,g_pos_tick;
 
-/* 按键事件 -> 应用事件 映射（长按事件暂时忽略） */
+/* 按键事件 -> 应用事件 映射*/
 static AppEvent_t MapKeyToEvent(u8 key)
 {
     switch (key)
@@ -63,9 +65,11 @@ void main()
     Key_Init();
     Motor_Init();
     Camera_Init(CameraObstacle);
-		OLED_BootAnimation();
-    SM_Init();
-    EA = 1;                 
+	OLED_BootAnimation();
+    EA = 1;
+    ModeSelect_Start();
+    if (g_control_mode == CONTROL_LIMIT);//LimitSM_Init();
+    else SM_Init();              
     printf("Init Succes\r\n");
         /* 读设备地址 */
     if (Motor_GetDeviceAddr(&dev_addr))
