@@ -22,8 +22,8 @@
 #define REG_CUR_POSITION     0x30
 
 /* ---- 控制模式 ---- */
-#define MODE_STOP      0
-#define MODE_POSITION  7
+#define MODE_FREQ      1 //频率模式
+#define MODE_POSITION  7 //位置模式
 
 /* ---- 点动方向 ---- */
 #define MOTOR_JOG_STOP  0
@@ -49,4 +49,9 @@ u8   Motor_AsyncPollPos(float *pos);//主循环调用,异步读实现函数
 void Motor_JogStart(u8 dir);
 void Motor_JogPoll(void);
 void Motor_UpdateTarget(float speed_hz, float pos_deg);   /* 中途更新速度+目标 */
+void Motor_RunFreq(float freq_hz);/*频率模式运行函数*/
+void Motor_StopFreq(void);/*频率模式停止函数*/
+
+void Test_FreqMode_Sweep(void);
+void Test_FreqMode_50Hz_10S(void);
 #endif

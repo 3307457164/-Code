@@ -67,19 +67,6 @@ void main()
     SM_Init();
     EA = 1;                 
     printf("Init Succes\r\n");
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-//    delay_ms(250);
-    
         /* ∂¡…Ë±∏µÿ÷∑ */
     if (Motor_GetDeviceAddr(&dev_addr))
         printf("addr=%02bX\r\n", dev_addr);

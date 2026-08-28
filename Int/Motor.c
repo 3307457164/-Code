@@ -547,91 +547,74 @@ u8 Motor_GetDeviceAddr(u8 *addr)
 }
 
 /**
- * @brief 频率模式测试：设模式 1 → 写 0x04 目标频率 → 跑 3 秒 → 读回验证 → 停
+ * @brief 频率模式运行函数
+ * @param freq_hz 速度
  */
-/**
- * @brief 频率模式测试：模式 1 + 0x04 30Hz → 跑 3 秒 → 读回 → 停 → DONE 后再读回验证
- */
-void Test_FreqMode(void)
+void Motor_RunFreq(float freq_hz)
 {
-    u8  mode = 1;
-    u8  mode_rd = 0;
-    u8  buf[4];
-    u8  i;
-    float freq = 30.0f;
-    float freq_rd;
+    u8 mode = MODE_FREQ;   /* 频率模式 */
+    u8 buf[4];
 
-    printf("FREQ TEST START\r\n");
-
-    /* 模式 1 + 目标频率 30Hz */
+    /* 切到频率模式 */
     Motor_WriteReg(0x02, 1, &mode);
-    delay_ms(200);
-
-    Motor_FloatToLittle(buf, freq);
-    Motor_WriteReg(0x04, 4, buf);
-    delay_ms(200);
-
-    /* 读回模式 */
-    if (Motor_ReadReg(0x02, 1, &mode_rd) == 1)
-        printf("mode=%u\r\n", (u16)mode_rd);
-    else
-        printf("mode read=FAIL\r\n");
-
-    /* 读回目标频率 */
-    if (Motor_ReadReg(0x04, 4, buf) == 4)
-    {
-        freq_rd = Motor_LittleToFloat(buf);
-        printf("freq raw=");
-        for (i = 0; i < 4; i++)
-            printf("%02X ", (u16)buf[i]);
-        printf("freq=%ld.%u\r\n",
-               (long)(freq_rd * 10.0f),
-               (u16)((freq_rd < 0 ? -freq_rd : freq_rd) * 10.0f) % 10);
-    }
-    else
-    {
-        printf("freq read=FAIL\r\n");
-    }
-
-    /* 写 mode 0：复现之前能转的条件 */
-    printf("START mode=0, run 3s\r\n");
-    mode = 0;
+    delay_ms(100);
     Motor_WriteReg(0x02, 1, &mode);
+    delay_ms(100);
 
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-    delay_ms(250);
-
-    /* 只清频率，不动模式 */
-    printf("STOP freq=0\r\n");
-    Motor_FloatToLittle(buf, 0.0f);
+    /* 写目标频率到 0x04 */
+    Motor_FloatToLittle(buf, freq_hz);
     Motor_WriteReg(0x04, 4, buf);
-
-    delay_ms(1000);
-
-    /* 读当前频率 */
-    if (Motor_ReadReg(0x24, 4, buf) == 4)
-    {
-        freq_rd = Motor_LittleToFloat(buf);
-        printf("cur_freq=%ld.%u\r\n",
-               (long)(freq_rd * 10.0f),
-               (u16)((freq_rd < 0 ? -freq_rd : freq_rd) * 10.0f) % 10);
-    }
-    else
-    {
-        printf("cur_freq read=FAIL\r\n");
-    }
-
-    printf("DONE\r\n");
-
-    while (1);
+    delay_ms(100);
+    Motor_WriteReg(0x04, 4, buf);
+    delay_ms(100);
 }
+
+/**
+ * @brief 频率模式停止函数
+ * @param freq_hz 速度
+ */
+void Motor_StopFreq(void)
+{
+    u8 zero[4];
+
+    /* 只把频率写 0，不切模式 0，让 VFD 自己抱闸 */
+    Motor_FloatToLittle(zero, 0.0f);
+    Motor_WriteReg(0x04, 4, zero);
+    delay_ms(100);
+    Motor_WriteReg(0x04, 4, zero);
+    delay_ms(100);
+}
+
+//void Test_FreqMode_50Hz_10S(void)
+//{
+//    u8  mode = 1;        /* 0x02: 1 = 频率模式 */
+//    u8  spd[4];
+//    u8  zero[4];
+//    u8  i;
+
+//    /* 切到频率模式 */
+//    Motor_WriteReg(0x02, 1, &mode);
+//    delay_ms(100);
+//    Motor_WriteReg(0x02, 1, &mode);
+//    delay_ms(100);
+
+//    /* 写 50Hz 到 0x04 */
+//    Motor_FloatToLittle(spd, 50.0f);
+//    Motor_WriteReg(0x04, 4, spd);
+//    delay_ms(100);
+//    Motor_WriteReg(0x04, 4, spd);
+//    delay_ms(100);
+
+//    /* 运行 10 秒 */
+//    for (i = 0; i < 40; i++)
+//        delay_ms(250);
+
+//    /* 停止：只写 0x04 = 0，不切模式 0 */
+//    Motor_FloatToLittle(zero, 0.0f);
+//    Motor_WriteReg(0x04, 4, zero);
+//    delay_ms(100);
+//    Motor_WriteReg(0x04, 4, zero);
+//    delay_ms(100);
+
+//    while (1);
+//}
