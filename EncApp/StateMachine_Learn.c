@@ -12,6 +12,9 @@
 #include "Key.h"
 #include "wl531.h"
 #include "RcPair.h"
+
+/* 1=由限位模式外部调用 Learn（不依赖编码器 SM_GetState） */
+u8 g_learn_external = 0;
 /* "遥控"/"RC" 前缀——用字节数组而非字符串字面量，避开 C51 对含高字节字面量的合并 bug（?SC_0 别名） */
 static char code S_CN_PREF[] = {0xD2,0xA3,0xBF,0xD8,0x00};   /* "遥控"（GB2312） */
 static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* "RC" */
@@ -269,7 +272,7 @@ static void Learn_MoveTo(u8 idx)
  */
 void Learn_AnimTick(void)
 {
-    if (SM_GetState() != STATE_LEARN)   /* 只在 Learn 状态干活 */
+    if (SM_GetState() != STATE_LEARN && !g_learn_external)   /* 编码器或限位模式都可驱动 */
         return;
 
     if (g_learn_sub == LEARN_SUB_MENU)

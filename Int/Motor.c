@@ -585,6 +585,24 @@ void Motor_StopFreq(void)
     delay_ms(100);
 }
 
+/**
+ * @brief 读取 VFD 运行状态寄存器 0x00
+ * @param status 输出：2 字节小端拼成的状态值
+ * @return 1=成功 0=失败
+ */
+u8 Motor_GetRunStatus(u16 *status)
+{
+    u8 buf[2];
+
+    if (Motor_ReadReg(REG_RUN_STATUS, 2, buf) < 2)
+        return 0;
+
+    if (status)
+        *status = (u16)buf[0] | ((u16)buf[1] << 8);
+
+    return 1;
+}
+
 //void Test_FreqMode_50Hz_10S(void)
 //{
 //    u8  mode = 1;        /* 0x02: 1 = 频率模式 */
@@ -617,4 +635,30 @@ void Motor_StopFreq(void)
 //    delay_ms(100);
 
 //    while (1);
+//}
+
+//void Test_LimitStatus_1S(void)
+//{
+//    u8  buf[2];
+//    u16 st;
+//    u8  i;
+
+//    while (1)
+//    {
+//        if (Motor_ReadReg(0x00, 2, buf) == 2)
+//        {
+//            st = (u16)buf[0] | ((u16)buf[1] << 8);
+//            printf("ST=%04X UP=%u DN=%u\r\n",
+//                   (u16)st,
+//                   (u16)((st & 0x0010) ? 1 : 0),
+//                   (u16)((st & 0x0020) ? 1 : 0));
+//        }
+//        else
+//        {
+//            printf("ST=FAIL\r\n");
+//        }
+
+//        for (i = 0; i < 4; i++)   /* 1 秒 */
+//            delay_ms(250);
+//    }
 //}

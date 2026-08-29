@@ -3,14 +3,29 @@
 
 #include "LStateMachine.h"
 
-void L_Work_Entry(void);
-void L_Work_Tick(void);
+/**
+ * @brief 进入限位 Work 主界面
+ */
+void LWork_Entry(void);
 
-void L_Warn_Entry(void);
-void L_Warn_Tick(void);
+/**
+ * @brief Work 态心跳，处理警告倒计时
+ */
+void LWork_Tick(void);
 
-L_State_t L_Work_OnUp(void);
-L_State_t L_Work_OnDown(void);
-L_State_t L_Work_OnConfirmLong(void);
+/**
+ * @brief Work 态上键处理
+ */
+LSM_State_t LWork_OnUp(void);
+
+/**
+ * @brief Work 态下键处理
+ */
+LSM_State_t LWork_OnDown(void);
+
+/**
+ * @brief 长按确认进入设置
+ */
+LSM_State_t LWork_OnConfirmLong(void);
 
 #endif

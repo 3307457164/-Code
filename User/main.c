@@ -16,8 +16,9 @@
 #include "Camera.h"     
 #include "ModeSelect.h"
 #include "LStateMachine.h"
+#include "Logic.h"
 
-static u16 g_key_tick,g_statemachine_tick,g_anim_tick,g_pos_tick;
+static u16 g_key_tick;
 
 /* 按键事件 -> 应用事件 映射*/
 static AppEvent_t MapKeyToEvent(u8 key)
@@ -41,6 +42,8 @@ static AppEvent_t MapKeyToEvent(u8 key)
 
 static void CameraObstacle(void)//相机拍到障碍物回调函数(触发障碍物事件入队 状态机引擎取事件消费)
 {
+    if (g_control_mode == CONTROL_LIMIT)
+    return;
     if (SM_GetState() == STATE_RUNNING)
     {
         printf("摄像头障碍\r\n");
@@ -53,8 +56,6 @@ void main()
 {
     EAXSFR();
     g_key_tick = 0;
-    g_statemachine_tick = 0;
-    g_anim_tick = 0;
     SysTick_Init();
     RcPair_Load();   /* 上电读配对表进 RAM */
     Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
@@ -68,8 +69,9 @@ void main()
 	OLED_BootAnimation();
     EA = 1;
     ModeSelect_Start();
-    if (g_control_mode == CONTROL_LIMIT);//LimitSM_Init();
-    else SM_Init();              
+    Logic_Init();
+//    if (g_control_mode == CONTROL_LIMIT)LSM_Init();
+//    else SM_Init();              
     printf("Init Succes\r\n");
         /* 读设备地址 */
     if (Motor_GetDeviceAddr(&dev_addr))
@@ -78,39 +80,22 @@ void main()
         printf("addr=FAIL\r\n");
     while (1)
     {
+        //公共任务继续放主循环扫 各个模式自己的任务放在各自自己的函数里面跑
         Camera_Scan();//摄像头检测是否有障碍物
-        if (SysTick_Timeout(&g_pos_tick,TASK_POS_100MS))//100ms轮询位置
-        {
-            SM_Refresh_100ms();
-        }
         if (SysTick_Timeout(&g_key_tick,TASK_KEY_10MS))//10ms按键扫描
         {   
             u8 key_event;//按键事件(长短按 双键长按等)
-            //Key_Scan_10ms();
             Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent；配对中学习模式内部自关，其余态可用 */
             while ((key_event = Key_GetEvent()) != KEY_NONE)   /* 一次清空，不积压 */
             {
                 AppEvent_t evt = MapKeyToEvent(key_event);
                 if (evt != EVENT_NONE)
                 {
-                    //printf("按键=%u 事件=%u\r\n", (u16)key_event, (u16)evt);
                     EnQueue(&event_queue,evt);
                 }
             }
         }
-        if (SysTick_Timeout(&g_anim_tick,TASK_ANIM_8MS))//8msOLED显示动画刷新 
-        {
-            Setup_AnimTick();
-            Work_AnimTick();
-            Learn_AnimTick();
-        }
-        if (SysTick_Timeout(&g_statemachine_tick,TASK_SM_5MS))//5ms状态机引擎
-        {
-            SM_Run();
-        }
-        SM_Poll();            /* 每圈推进异步读（非阻塞） */
-        Motor_JogPoll();      /* 每圈推进非阻塞点动命令序列（非阻塞） */
+        Logic_Run();
         delay_ms(1);
-        
     }
 }

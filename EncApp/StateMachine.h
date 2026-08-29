@@ -51,4 +51,5 @@ void SM_Run(void);
 AppState_t SM_GetState(void);   /* 读当前状态（供刷新函数判断用） */
 void SM_Refresh_100ms(void);    /* 100ms 心跳：发起异步位置/速度读 */
 void SM_Poll(void);             /* 主循环每圈调用：推进异步读并刷界面 */
+void SM_QueueInit(void);
 #endif

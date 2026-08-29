@@ -1,0 +1,26 @@
+#ifndef __LSTATE_MACHINE_RUNNING_H
+#define __LSTATE_MACHINE_RUNNING_H
+
+#include "LStateMachine.h"
+
+#define LSM_RUN_OPEN   1   /* 开门 */
+#define LSM_RUN_CLOSE  2   /* 关门 */
+
+#define LSM_STATUS_UP_LIMIT     0x0010   /* bit4 上限位 */
+#define LSM_STATUS_DN_LIMIT     0x0020   /* bit5 下限位 */
+#define LSM_STATUS_SENSOR_LOST  0x0040   /* bit6 传感器丢失 */
+
+/* 实测：bit=0 表示限位触发 */
+#define LSM_UP_LIMIT_ACTIVE(st)    (((st) & LSM_STATUS_UP_LIMIT) == 0)
+#define LSM_DN_LIMIT_ACTIVE(st)    (((st) & LSM_STATUS_DN_LIMIT) == 0)
+#define LSM_SENSOR_LOST_ACTIVE(st) (((st) & LSM_STATUS_SENSOR_LOST) == 0)
+
+void LRunning_Entry(void);
+void LRunning_Tick(void);
+
+LSM_State_t LRunning_StartOpen(void);
+LSM_State_t LRunning_StartClose(void);
+LSM_State_t LRunning_OnReturn(void);
+LSM_State_t LRunning_OnComplete(void);
+
+#endif

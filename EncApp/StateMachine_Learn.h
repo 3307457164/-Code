@@ -8,6 +8,9 @@
 
 #include "StateMachine.h"
 
+/* 1=限位模式外部调用 Learn */
+extern u8 g_learn_external;
+
 /**
  * @brief 进入 Learn：画配对菜单
  */

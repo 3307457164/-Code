@@ -61,6 +61,14 @@ StateEntry_t code g_state_entry[] = {
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
 
+/**
+ * @brief 初始化公共事件队列
+ */
+void SM_QueueInit(void)
+{
+    Queue_Init(&event_queue, (u8 *)event_buf, EVENT_QUEUE_SIZE);
+}
+
 /* 进入指定状态：统一触发进入动作（新状态必须非空） */
 static void SM_EnterState(AppState_t state)
 {
@@ -76,7 +84,7 @@ AppState_t SM_GetState(void)
 }
 void SM_Init(void)
 {
-    Queue_Init(&event_queue,(u8*)event_buf,EVENT_QUEUE_SIZE);
+    SM_QueueInit();
     g_cur_state = STATE_WORK;
     SM_EnterState(g_cur_state);
 }

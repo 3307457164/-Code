@@ -15,11 +15,17 @@
 #define VFD_ADDR_WRITE    ((VFD_DEV_ADDR << 1) | 1)   /* 0xC5 */
 
 /* ---- 寄存器地址 ---- */
+#define REG_RUN_STATUS       0x00    /* 运行状态：bit4=上限位 bit5=下限位 bit6=传感器丢失 */
 #define REG_DEVICE_ADDR      0x54    /* 设备地址 (8-bit, 读写) */
 #define REG_OPERATION_MODE   0x02
 #define REG_TARGET_SPEED     0x0C
 #define REG_TARGET_POSITION  0x10
 #define REG_CUR_POSITION     0x30
+
+/* ----限位开关开关状态在寄存器中的位---- */
+#define RUN_STATUS_UP_LIMIT     0x0010   /* bit4 */
+#define RUN_STATUS_DN_LIMIT     0x0020   /* bit5 */
+#define RUN_STATUS_SENSOR_LOST  0x0040   /* bit6 */
 
 /* ---- 控制模式 ---- */
 #define MODE_FREQ      1 //频率模式
@@ -40,7 +46,7 @@
 void Motor_Init(void);
 void Motor_Stop(void);
 void Motor_StopAt(float target_deg);
-u8 Motor_GetDeviceAddr(u8 *addr);   /* 上电读设备地址，1=成功 */
+u8   Motor_GetDeviceAddr(u8 *addr);   /* 上电读设备地址，1=成功 */
 u8   Motor_RunToPos(float speed_hz, float pos_deg);//电机位置模式:按照指定速度运行到指定位置
 u8   Motor_GetPosition(float *pos);//获取角度:阻塞
 u8   Motor_AsyncReadPos(void);//启动读角度(异步不阻塞循环)
@@ -51,7 +57,7 @@ void Motor_JogPoll(void);
 void Motor_UpdateTarget(float speed_hz, float pos_deg);   /* 中途更新速度+目标 */
 void Motor_RunFreq(float freq_hz);/*频率模式运行函数*/
 void Motor_StopFreq(void);/*频率模式停止函数*/
+u8   Motor_GetRunStatus(u16 *status);/*获取限位开关开关状态 限位开关位为0则表示按下*/
 
-void Test_FreqMode_Sweep(void);
-void Test_FreqMode_50Hz_10S(void);
+void Test_LimitStatus_1S(void);
 #endif

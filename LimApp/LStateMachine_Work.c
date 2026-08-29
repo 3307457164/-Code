@@ -1,24 +1,23 @@
 #include "LStateMachine_Work.h"
+#include "LStateMachine_Running.h"
 #include "OLED.h"
 #include "Param.h"
 
 extern u8 g_lang_cn;
 
-#define L_WARN_TICKS 625   /* 警告显示约 5 秒 */
+#define LWARN_TICKS 625   /* 警告显示约 5 秒 */
 
-static u8  g_warn_show;
-static u16 g_warn_tick;
+static u8  g_warn_show;   /* 1=正在显示警告 */
+static u16 g_warn_tick;   /* 警告显示计数 */
 
 /**
- * @brief 判断参数是否设置完整
+ * @brief 判断限位模式参数是否设置完整
+ * @return 1=可以运行 0=参数未设置
  */
-static u8 L_CanRun(void)
+static u8 LCanRun(void)
 {
+    /* 上下缓行高度以后走运行记忆，暂不参与判断 */
     if (g_limit_door_height_cm == 0)
-        return 0;
-    if (g_limit_slow_up_cm == 0)
-        return 0;
-    if (g_limit_slow_dn_cm == 0)
         return 0;
     return 1;
 }
@@ -26,7 +25,7 @@ static u8 L_CanRun(void)
 /**
  * @brief 画限位 Work 主界面
  */
-static void L_Work_DrawMain(void)
+static void LWork_DrawMain(void)
 {
     OLED_Clear();
     OLED_ShowImage(0, 0, 16, 16, RollerDoorIcon);
@@ -50,7 +49,7 @@ static void L_Work_DrawMain(void)
 /**
  * @brief 画参数未设置警告界面
  */
-static void L_Warn_Draw(void)
+static void LWarn_Draw(void)
 {
     OLED_Clear();
     OLED_ShowImage(48, 0, 32, 32, WarningIcon);
@@ -72,70 +71,72 @@ static void L_Warn_Draw(void)
 /**
  * @brief 进入限位 Work 主界面
  */
-void L_Work_Entry(void)
+void LWork_Entry(void)
 {
     g_warn_show = 0;
     g_warn_tick = 0;
-    L_Work_DrawMain();
+    LWork_DrawMain();
 }
 
 /**
- * @brief Work 态心跳
+ * @brief Work 态心跳：警告显示 5 秒后自动恢复主界面
  */
-void L_Work_Tick(void)
-{
-}
-
-/**
- * @brief 进入警告界面
- */
-void L_Warn_Entry(void)
-{
-    g_warn_show = 1;
-    g_warn_tick = 0;
-    L_Warn_Draw();
-}
-
-/**
- * @brief 警告界面心跳：5 秒后回 Work
- */
-void L_Warn_Tick(void)
+void LWork_Tick(void)
 {
     if (!g_warn_show)
         return;
 
-    if (++g_warn_tick >= L_WARN_TICKS)
+    if (++g_warn_tick >= LWARN_TICKS)
     {
         g_warn_show = 0;
         g_warn_tick = 0;
-        L_Work_Entry();
+        LWork_DrawMain();
     }
 }
 
 /**
- * @brief Work 态上键
+ * @brief Work 态上键：参数未设置则显示警告，状态仍停留在 Work
  */
-L_State_t L_Work_OnUp(void)
+LSM_State_t LWork_OnUp(void)
 {
-    if (!L_CanRun())
-        return L_STATE_WARN;
-    return L_STATE_WORK;
+    if (g_warn_show)
+        return LSM_STATE_WORK;
+
+    if (!LCanRun())
+    {
+        g_warn_show = 1;
+        g_warn_tick = 0;
+        LWarn_Draw();
+        return LSM_STATE_WORK;
+    }
+
+    return LRunning_StartOpen();
 }
 
 /**
- * @brief Work 态下键
+ * @brief Work 态下键：参数未设置则显示警告，状态仍停留在 Work
  */
-L_State_t L_Work_OnDown(void)
+LSM_State_t LWork_OnDown(void)
 {
-    if (!L_CanRun())
-        return L_STATE_WARN;
-    return L_STATE_WORK;
+    if (g_warn_show)
+        return LSM_STATE_WORK;
+
+    if (!LCanRun())
+    {
+        g_warn_show = 1;
+        g_warn_tick = 0;
+        LWarn_Draw();
+        return LSM_STATE_WORK;
+    }
+
+    return LRunning_StartClose();
 }
 
 /**
- * @brief 长按确认进入设置
+ * @brief 长按确认进入设置界面
  */
-L_State_t L_Work_OnConfirmLong(void)
+LSM_State_t LWork_OnConfirmLong(void)
 {
-    return L_STATE_SETUP;
+    g_warn_show = 0;
+    return LSM_STATE_SETUP;
 }

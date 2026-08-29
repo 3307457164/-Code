@@ -1,34 +1,39 @@
 #ifndef __LSTATE_MACHINE_H
 #define __LSTATE_MACHINE_H
 
-#include "StateMachine.h"   /* AppEvent_t / event_queue */
+#include "StateMachine.h"
 
 /**
  * @brief 限位开关模式状态枚举
  */
 typedef enum {
-    L_STATE_WORK  = 0,
-    L_STATE_WARN  = 1,
-    L_STATE_SETUP = 2,
-} L_State_t;
+    LSM_STATE_WORK  = 0,   /* 工作主界面 */
+    LSM_STATE_SETUP = 1,   /* 设置界面 */
+    LSM_STATE_LEARN = 2,   /* 遥控配对 */
+    LSM_STATE_RUNNING = 3, /* 开门/关门运行 */
+} LSM_State_t;
 
 /**
  * @brief 限位模式事件，复用编码器同一套应用事件
  */
-typedef AppEvent_t L_Event_t;
+typedef AppEvent_t LSM_Event_t;
 
 /**
  * @brief 状态动作函数指针
  */
-typedef L_State_t (*L_Action)(void);
+typedef LSM_State_t (*LSM_Action)(void);
 
 /**
  * @brief 状态转移表项
  */
 typedef struct {
-    L_State_t  cur_state;
-    L_Event_t  event;
-    L_Action   action;
-} L_TransItem_t;
+    LSM_State_t  cur_state;   /* 当前状态 */
+    LSM_Event_t  event;       /* 触发事件 */
+    LSM_Action   action;      /* 动作函数 */
+} LSM_TransItem_t;
+
+void LSM_Init(void);
+void LSM_Run(void);
+void LSM_Tick(void);
 
 #endif

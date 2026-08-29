@@ -3,8 +3,15 @@
 
 #include "LStateMachine.h"
 
-void L_Setup_Entry(void);
-void L_Setup_Tick(void);
-L_State_t L_Setup_OnBack(void);
+void LSetup_Entry(void);
+void LSetup_Tick(void);
+
+LSM_State_t LSetup_OnKeyUp(void);
+LSM_State_t LSetup_OnKeyDown(void);
+LSM_State_t LSetup_OnKeyUpLong(void);
+LSM_State_t LSetup_OnKeyDownLong(void);
+LSM_State_t LSetup_OnConfirm(void);
+LSM_State_t LSetup_OnConfirmLong(void);
+LSM_State_t LSetup_OnBack(void);
 
 #endif

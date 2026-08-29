@@ -396,6 +396,11 @@
               <FileType>1</FileType>
               <FilePath>.\User\ModeSelect.c</FilePath>
             </File>
+            <File>
+              <FileName>Logic.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\Logic.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -575,6 +580,16 @@
               <FileName>LStateMachine_Work.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\LimApp\LStateMachine_Work.c</FilePath>
+            </File>
+            <File>
+              <FileName>LStateMachine_Learn.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine_Learn.c</FilePath>
+            </File>
+            <File>
+              <FileName>LStateMachine_Running.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine_Running.c</FilePath>
             </File>
           </Files>
         </Group>
