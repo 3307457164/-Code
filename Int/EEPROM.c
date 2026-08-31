@@ -107,3 +107,12 @@ void Eeprom_EraseSector(u16 addr)
     Iap_Disable();
     EA = save_ea;
 }
+/**
+ * @brief 软件复位：置 IAP_CONTR.5(SWRST)，MCU 从 0 地址重新启动
+ * @note  复位后 main() 重新执行，所有初始化重新走一遍
+ */
+void Eeprom_SoftReset(void)
+{
+    IAP_CONTR |= 0x20;   /* bit5=SWRST 触发软件复位 */
+    while (1);           /* 保险：复位未生效就停住 */
+}

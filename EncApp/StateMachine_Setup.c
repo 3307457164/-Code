@@ -4,12 +4,15 @@
 #include "Motor.h"
 #include "Param.h"
 #include "SysTick.h"
+#include "Eeprom.h"
+#include "RcPair.h"
 #include "Wtn6170.h"
 
 /* ---- 菜单项类型 ---- */
 #define SETUP_ITEM_NUM    0
 #define SETUP_ITEM_LANG   1
 #define SETUP_ITEM_LEARN  2
+#define SETUP_ITEM_RESET 3
 
 /* ---- 编辑子界面类型 ---- */
 #define SETUP_EDIT_NONE   0    /* 暂未实现 */
@@ -37,6 +40,7 @@ static const SetupItem_t code g_setup_menu[] = {
     {"整体运行速度", "RunSpeed",     SETUP_ITEM_NUM, SETUP_EDIT_SPEED},
     {"遥控配对",     "RemotePair",   SETUP_ITEM_LEARN, SETUP_EDIT_NONE},
     {"语言切换",     "Language",     SETUP_ITEM_LANG, SETUP_EDIT_NONE},
+    {"恢复出厂",     "Reset",        SETUP_ITEM_RESET, SETUP_EDIT_NONE},
 };
 
 #define SETUP_MENU_SIZE   (sizeof(g_setup_menu) / sizeof(g_setup_menu[0]))
@@ -52,6 +56,7 @@ static const SetupItem_t code g_setup_menu[] = {
 #define SETUP_MODE_MENU  0
 #define SETUP_MODE_EDIT  1
 #define SETUP_MODE_LANG  2
+#define SETUP_MODE_RESET 3
 #define SETUP_SAVE_TICKS 125    /* "保存"停留约 1s（125 x 8ms） */
 
 /* ---- 当前状态 ---- */
@@ -200,6 +205,35 @@ static void Setup_DrawLang(void)
         OLED_ShowString(0, 48, (char *)"OK to switch CN", OLED_8X16);
     }
     OLED_UpdateArea(0, 0, 128, 64);
+}
+
+/**
+ * @brief 画恢复出厂确认界面
+ */
+static void Setup_DrawReset(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(0, 16, (char *)"确认恢复出厂", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"长按确认执行", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(0, 16, (char *)"Factory reset?", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"Hold OK / Back", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
+/**
+ * @brief 执行恢复出厂：清参数区和遥控配对区，然后软件复位
+ */
+static void Setup_ResetFactory(void)
+{
+    Eeprom_EraseSector(EEPROM_ADDR_PARAM);   /* 电机参数扇区 1 */
+    RcPair_Clear();                          /* 遥控配对扇区 0 */
+    Eeprom_SoftReset();                      /* 重启进首次模式选择 */
 }
 
 /* 移动选中：同页用滑动动画，跨页直接重画 */
@@ -716,7 +750,7 @@ void Setup_AnimTick(void)
         return;
     }
 
-    if (g_setup_mode == SETUP_MODE_LANG)
+    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET)
         return;
 
     if (g_save_show)
@@ -756,7 +790,7 @@ AppState_t Setup_OnKeyUp(void)
 {
     u8 idx;
 
-    if (g_setup_mode == SETUP_MODE_LANG)
+    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
@@ -777,7 +811,7 @@ AppState_t Setup_OnKeyDown(void)
 {
     u8 idx;
 
-    if (g_setup_mode == SETUP_MODE_LANG)
+    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
@@ -797,6 +831,9 @@ AppState_t Setup_OnKeyDown(void)
 /* 上键长按/按住重复：门高编辑时加 1 */
 AppState_t Setup_OnKeyUpLong(void)
 {
+    if (g_setup_mode == SETUP_MODE_RESET)
+        return STATE_SETUP;
+
     if (g_setup_mode == SETUP_MODE_EDIT &&
         g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
         Height_Step(1);
@@ -807,6 +844,9 @@ AppState_t Setup_OnKeyUpLong(void)
 /* 下键长按/按住重复：门高编辑时减 1 */
 AppState_t Setup_OnKeyDownLong(void)
 {
+    if (g_setup_mode == SETUP_MODE_RESET)
+        return STATE_SETUP;
+
     if (g_setup_mode == SETUP_MODE_EDIT &&
         g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
         Height_Step(-1);
@@ -825,6 +865,9 @@ AppState_t Setup_OnConfirm(void)
     if (g_setup_mode == SETUP_MODE_EDIT)
         return STATE_SETUP;
 
+    if (g_setup_mode == SETUP_MODE_RESET)
+        return STATE_SETUP;   /* 短按无效，防误触 */
+
     if (g_setup_mode == SETUP_MODE_LANG)
     {
         g_lang_cn = !g_lang_cn;
@@ -841,6 +884,13 @@ AppState_t Setup_OnConfirm(void)
     {
         g_setup_mode = SETUP_MODE_LANG;
         Setup_DrawLang();
+        return STATE_SETUP;
+    }
+
+    if (item->type == SETUP_ITEM_RESET)
+    {
+        g_setup_mode = SETUP_MODE_RESET;
+        Setup_DrawReset();
         return STATE_SETUP;
     }
 
@@ -904,6 +954,13 @@ AppState_t Setup_OnBack(void)
         }
 
         Setup_ApplyEditToPending();
+        g_setup_mode = SETUP_MODE_MENU;
+        Setup_ShowMenu();
+        return STATE_SETUP;
+    }
+
+    if (g_setup_mode == SETUP_MODE_RESET)
+    {
         g_setup_mode = SETUP_MODE_MENU;
         Setup_ShowMenu();
         return STATE_SETUP;
@@ -982,6 +1039,12 @@ AppState_t Setup_JogStop(void)
  */
 AppState_t Setup_OnSaveLong(void)
 {
+    if (g_setup_mode == SETUP_MODE_RESET)
+    {
+        Setup_ResetFactory();
+        return STATE_SETUP;   /* 实际不会返回 */
+    }
+
     if (g_setup_mode != SETUP_MODE_MENU)
         return STATE_SETUP;
 

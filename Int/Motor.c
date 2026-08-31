@@ -245,13 +245,7 @@ void Motor_Init(void)
     g_jog_dir   = 0;
     g_jog_tick  = 0;
 }
-//void Motor_Stop(void)
-//{
-//    u8 z[4] = {0, 0, 0, 0};
 
-//    Motor_WriteReg(REG_TARGET_SPEED, 4, z);
-//    //Motor_SetMode(MODE_STOP);
-//}
 /**
  * @brief 停机
  */
@@ -361,12 +355,12 @@ u8 Motor_RunToPos(float speed_hz, float pos_deg)
     u8 buf[8];
 
     Motor_SetMode(MODE_POSITION);
-    delay_ms(100);
+    delay_ms(50);
 
     Motor_FloatToLittle(buf + 0, speed_hz);
     Motor_FloatToLittle(buf + 4, pos_deg);
     Motor_WriteReg(0x0C, 8, buf);
-    delay_ms(100);
+    delay_ms(50);
     Motor_WriteReg(0x0C, 8, buf);
 
     return 1;
@@ -557,16 +551,16 @@ void Motor_RunFreq(float freq_hz)
 
     /* 切到频率模式 */
     Motor_WriteReg(0x02, 1, &mode);
-    delay_ms(100);
+    delay_ms(50);
     Motor_WriteReg(0x02, 1, &mode);
-    delay_ms(100);
+    delay_ms(50);
 
     /* 写目标频率到 0x04 */
     Motor_FloatToLittle(buf, freq_hz);
     Motor_WriteReg(0x04, 4, buf);
-    delay_ms(100);
+    delay_ms(50);
     Motor_WriteReg(0x04, 4, buf);
-    delay_ms(100);
+    delay_ms(50);
 }
 
 /**
@@ -580,9 +574,9 @@ void Motor_StopFreq(void)
     /* 只把频率写 0，不切模式 0，让 VFD 自己抱闸 */
     Motor_FloatToLittle(zero, 0.0f);
     Motor_WriteReg(0x04, 4, zero);
-    delay_ms(100);
+    delay_ms(50);
     Motor_WriteReg(0x04, 4, zero);
-    delay_ms(100);
+    delay_ms(50);
 }
 
 /**
@@ -602,63 +596,3 @@ u8 Motor_GetRunStatus(u16 *status)
 
     return 1;
 }
-
-//void Test_FreqMode_50Hz_10S(void)
-//{
-//    u8  mode = 1;        /* 0x02: 1 = 频率模式 */
-//    u8  spd[4];
-//    u8  zero[4];
-//    u8  i;
-
-//    /* 切到频率模式 */
-//    Motor_WriteReg(0x02, 1, &mode);
-//    delay_ms(100);
-//    Motor_WriteReg(0x02, 1, &mode);
-//    delay_ms(100);
-
-//    /* 写 50Hz 到 0x04 */
-//    Motor_FloatToLittle(spd, 50.0f);
-//    Motor_WriteReg(0x04, 4, spd);
-//    delay_ms(100);
-//    Motor_WriteReg(0x04, 4, spd);
-//    delay_ms(100);
-
-//    /* 运行 10 秒 */
-//    for (i = 0; i < 40; i++)
-//        delay_ms(250);
-
-//    /* 停止：只写 0x04 = 0，不切模式 0 */
-//    Motor_FloatToLittle(zero, 0.0f);
-//    Motor_WriteReg(0x04, 4, zero);
-//    delay_ms(100);
-//    Motor_WriteReg(0x04, 4, zero);
-//    delay_ms(100);
-
-//    while (1);
-//}
-
-//void Test_LimitStatus_1S(void)
-//{
-//    u8  buf[2];
-//    u16 st;
-//    u8  i;
-
-//    while (1)
-//    {
-//        if (Motor_ReadReg(0x00, 2, buf) == 2)
-//        {
-//            st = (u16)buf[0] | ((u16)buf[1] << 8);
-//            printf("ST=%04X UP=%u DN=%u\r\n",
-//                   (u16)st,
-//                   (u16)((st & 0x0010) ? 1 : 0),
-//                   (u16)((st & 0x0020) ? 1 : 0));
-//        }
-//        else
-//        {
-//            printf("ST=FAIL\r\n");
-//        }
-
-//        for (i = 0; i < 4; i++)   /* 1 秒 */
-//            delay_ms(250);
-//    }
-//}

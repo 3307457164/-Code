@@ -78,4 +78,9 @@ u8   RcPair_Match(u32 code24);
  */
 u32  RcPair_GetCode(u8 dev, u8 key);
 
+/**
+ * @brief 清空全部配对（擦除扇区 0 + 重置 RAM 镜像）
+ */
+void RcPair_Clear(void);
+
 #endif

@@ -26,6 +26,8 @@ const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_LEARN, EVENT_CONFIRM_LONG,    LLearn_OnConfirmLong},
     {LSM_STATE_LEARN, EVENT_KEY_RETURN,      LLearn_OnBack},
 
+    {LSM_STATE_RUNNING, EVENT_KEY_UP,         LRunning_ResumeOpen},
+    {LSM_STATE_RUNNING, EVENT_KEY_DOWN,       LRunning_ResumeClose},
     {LSM_STATE_RUNNING, EVENT_KEY_RETURN,     LRunning_OnReturn},
     {LSM_STATE_RUNNING, EVENT_RUN_COMPLETE,   LRunning_OnComplete},
 

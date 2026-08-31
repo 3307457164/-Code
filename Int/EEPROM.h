@@ -52,4 +52,9 @@ void Eeprom_Write(u16 addr, const u8 *buf, u8 len);
  */
 void Eeprom_EraseSector(u16 addr);
 
+/**
+ * @brief 软件复位（IAP_CONTR.SWRST），复位后从 main() 重新启动
+ */
+void Eeprom_SoftReset(void);
+
 #endif

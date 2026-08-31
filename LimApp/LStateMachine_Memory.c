@@ -8,6 +8,8 @@
 
 extern u8 g_lang_cn;
 
+#define LMEM_TIMEOUT_MS  180000u   /* 记忆运行超时：实际转动 180 秒强制停 */
+
 static u8  g_mem_item;        /* 0=上缓行 1=下缓行 */
 static u8  g_mem_dir;         /* 当前运行方向 */
 static u8  g_mem_moving;      /* 1=电机运行中 */
@@ -27,8 +29,8 @@ static void LMemory_DrawPrompt(void)
     OLED_Clear();
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 16, (char *)"上下键运行", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"确认记录缓行", OLED_8X16);
+        OLED_ShowString(0, 16, (char *)"按上下键运行", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"按确认键记录位置", OLED_8X16);
     }
     else
     {
@@ -109,6 +111,19 @@ static void LMemory_DrawDone(u8 ok)
     {
         OLED_ShowString(0, 16, (char *)(ok ? "Memory OK" : "No record"), OLED_8X16);
     }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
+/**
+ * @brief 画运行超时提示
+ */
+static void LMemory_DrawTimeout(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+        OLED_ShowString(0, 16, (char *)"运行超时", OLED_8X16);
+    else
+        OLED_ShowString(0, 16, (char *)"Timeout", OLED_8X16);
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -283,6 +298,17 @@ void LMemory_Tick(void)
     now = SysTick_GetTick();
     g_mem_tick += (u32)(u16)(now - g_mem_last_tick);
     g_mem_last_tick = now;
+
+    /* 运行超时保护：限位未触发且转动时间到 180 秒，强制停并放弃本次记忆 */
+    if (g_mem_tick >= LMEM_TIMEOUT_MS)
+    {
+        Motor_StopFreq();
+        g_mem_moving = 0;
+        g_mem_paused = 0;
+        LMemory_DrawTimeout();
+        g_mem_done_tick = 1;
+        return;
+    }
 
     if (++g_mem_status_tick < 13)
         return;

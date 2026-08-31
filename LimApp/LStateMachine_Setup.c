@@ -3,10 +3,12 @@
 #include "LStateMachine_Memory.h"
 #include "OLED.h"
 #include "Param.h"
+#include "Eeprom.h"
+#include "RcPair.h"
 
 extern u8 g_lang_cn;
 
-#define LSETUP_ITEM_SIZE  8
+#define LSETUP_ITEM_SIZE  9
 #define LSETUP_PAGE_SIZE  3
 #define LSETUP_ROW_H      16
 #define LSETUP_LIST_Y     16
@@ -34,6 +36,7 @@ static const LSetupItem_t code g_lsetup_menu[] = {
     {"下缓行速度",   "DnSlowSpd",  LSETUP_EDIT_SPEED},
     {"遥控配对",     "RemotePair", LSETUP_EDIT_NONE},
     {"语言切换",     "Language",   LSETUP_EDIT_NONE},
+    {"恢复出厂",     "FactoryReset", LSETUP_EDIT_NONE},
 };
 
 static u8  g_lsetup_index;
@@ -43,6 +46,7 @@ static u8  g_lsetup_save_show; /* 1=显示保存提示 */
 static u16 g_lsetup_save_tick; /* 保存提示计数 */
 static u8  g_edit_type;
 static u8  g_lsetup_keep_index; /* 1=从记忆/配对返回保留菜单位置 */
+static u8  g_lsetup_reset;        /* 1=恢复出厂确认界面 */
 
 /* 待保存限位参数：长按确认前不参与 Work/Running */
 static u16 g_pend_limit_door_height_cm;
@@ -467,6 +471,7 @@ void LSetup_Entry(void)
 
     g_lsetup_mode  = 0;
     g_lsetup_lang  = 0;
+    g_lsetup_reset = 0;
     g_lsetup_save_show = 0;
     g_lsetup_save_tick = 0;
 
@@ -484,6 +489,35 @@ void LSetup_Entry(void)
 void LSetup_KeepIndex(void)
 {
     g_lsetup_keep_index = 1;
+}
+
+/**
+ * @brief 画恢复出厂确认界面
+ */
+static void LSetup_DrawReset(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(0, 16, (char *)"确认恢复出厂", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"长按确认执行", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(0, 16, (char *)"Factory reset?", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"Hold OK / Back", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
+/**
+ * @brief 执行恢复出厂：清参数区和遥控配对区，然后软件复位
+ */
+static void LSetup_ResetFactory(void)
+{
+    Eeprom_EraseSector(EEPROM_ADDR_PARAM);   /* 电机参数扇区 1 */
+    RcPair_Clear();                          /* 遥控配对扇区 0 */
+    Eeprom_SoftReset();                      /* 重启进首次模式选择 */
 }
 
 /**
@@ -515,7 +549,7 @@ void LSetup_Tick(void)
  */
 LSM_State_t LSetup_OnKeyUp(void)
 {
-    if (g_lsetup_lang)
+    if (g_lsetup_lang || g_lsetup_reset)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
@@ -535,7 +569,7 @@ LSM_State_t LSetup_OnKeyUp(void)
  */
 LSM_State_t LSetup_OnKeyDown(void)
 {
-    if (g_lsetup_lang)
+    if (g_lsetup_lang || g_lsetup_reset)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
@@ -555,7 +589,7 @@ LSM_State_t LSetup_OnKeyDown(void)
  */
 LSM_State_t LSetup_OnKeyUpLong(void)
 {
-    if (g_lsetup_lang)
+    if (g_lsetup_lang || g_lsetup_reset)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -569,7 +603,7 @@ LSM_State_t LSetup_OnKeyUpLong(void)
  */
 LSM_State_t LSetup_OnKeyDownLong(void)
 {
-    if (g_lsetup_lang)
+    if (g_lsetup_lang || g_lsetup_reset)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -584,6 +618,9 @@ LSM_State_t LSetup_OnKeyDownLong(void)
 LSM_State_t LSetup_OnConfirm(void)
 {
     u8 item = g_lsetup_index;
+
+    if (g_lsetup_reset)
+        return LSM_STATE_SETUP;   /* 短按无效，防误触 */
 
     if (g_lsetup_lang)
     {
@@ -605,6 +642,13 @@ LSM_State_t LSetup_OnConfirm(void)
         return LSM_STATE_SETUP;
     }
 
+    if (item == 8)   /* 恢复出厂 */
+    {
+        g_lsetup_reset = 1;
+        LSetup_DrawReset();
+        return LSM_STATE_SETUP;
+    }
+
     if (item == 2 || item == 3)
     {
         LMemory_SetItem((item == 2) ? 0 : 1);
@@ -623,6 +667,12 @@ LSM_State_t LSetup_OnConfirm(void)
  */
 LSM_State_t LSetup_OnConfirmLong(void)
 {
+    if (g_lsetup_reset)
+    {
+        LSetup_ResetFactory();
+        return LSM_STATE_SETUP;   /* 实际不会返回 */
+    }
+
     if (g_lsetup_lang || g_lsetup_mode == 1)
         return LSM_STATE_SETUP;
 
@@ -639,6 +689,13 @@ LSM_State_t LSetup_OnConfirmLong(void)
  */
 LSM_State_t LSetup_OnBack(void)
 {
+    if (g_lsetup_reset)
+    {
+        g_lsetup_reset = 0;
+        LSetup_DrawMenu();
+        return LSM_STATE_SETUP;
+    }
+
     if (g_lsetup_lang)
     {
         g_lsetup_lang = 0;

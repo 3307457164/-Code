@@ -20,6 +20,8 @@ void LRunning_Tick(void);
 
 LSM_State_t LRunning_StartOpen(void);
 LSM_State_t LRunning_StartClose(void);
+LSM_State_t LRunning_ResumeOpen(void);
+LSM_State_t LRunning_ResumeClose(void);
 LSM_State_t LRunning_OnReturn(void);
 LSM_State_t LRunning_OnComplete(void);
 

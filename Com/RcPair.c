@@ -202,3 +202,16 @@ u32 RcPair_GetCode(u8 dev, u8 key)
     default:               return 0;
     }
 }
+/**
+ * @brief 清空全部配对：擦除扇区 0 并重置 RAM 镜像
+ * @note  供恢复出厂设置调用
+ */
+void RcPair_Clear(void)
+{
+    u8 i;
+
+    for (i = 0; i < RC_PAIR_MAX; i++)
+        g_rc_slot[i].valid = 0;
+    g_rc_count = 0;
+    Eeprom_EraseSector(0x0000);
+}
