@@ -11,6 +11,7 @@ typedef enum {
     LSM_STATE_SETUP = 1,   /* 设置界面 */
     LSM_STATE_LEARN = 2,   /* 遥控配对 */
     LSM_STATE_RUNNING = 3, /* 开门/关门运行 */
+    LSM_STATE_MEMORY  = 4, /* 缓行位置记忆 */
 } LSM_State_t;
 
 /**

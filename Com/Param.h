@@ -34,6 +34,13 @@ extern u8  g_limit_run_spd;				 //限位开关模式下运行速度
 extern u8  g_limit_slow_up_spd;		 //限位开关模式下上缓行速度
 extern u8  g_limit_slow_dn_spd;    //限位开关模式下下缓行速度
 
+extern u16 g_limit_slow_up_ratio;   //上缓行比例 0~1000（千分比）
+extern u16 g_limit_slow_dn_ratio;   //下缓行比例 0~1000（千分比）
+extern u32 g_limit_slow_up_total_ms;//上缓行记忆总运行时间(ms)
+extern u32 g_limit_slow_dn_total_ms;//下缓行记忆总运行时间(ms)
+extern u8  g_limit_slow_up_freq;    //上缓行记忆时运行频率
+extern u8  g_limit_slow_dn_freq;    //下缓行记忆时运行频率
+
 void Param_Load(void);    /* 上电调用：读 EEPROM，校验失败用默认值 */
 void Param_Save(void);    /* 保存到 EEPROM（擦扇区+写） */
 

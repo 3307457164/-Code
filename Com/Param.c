@@ -1,13 +1,13 @@
 /**
  * @file    Param.c
  * @brief   电机参数保存 - EEPROM 扇区 1 (0x0200)
- * @note    所有参数合并为一个 30 字节记录：
+ * @note    所有参数合并为一个 46 字节记录：
  *          魔数2 + 编码器参数 + 语言 + 控制模式 + 限位参数 + XOR校验
  */
 #include "Param.h"
 #include "EEPROM.h"
 
-#define PARAM_SIZE     30
+#define PARAM_SIZE     46
 #define PARAM_MAGIC0   0x5A
 #define PARAM_MAGIC1   0xA5
 
@@ -31,6 +31,13 @@ u16 g_limit_slow_dn_cm     = 0;
 u8  g_limit_run_spd        = 50;
 u8  g_limit_slow_up_spd    = 10;
 u8  g_limit_slow_dn_spd    = 10;
+
+u16 g_limit_slow_up_ratio    = 0;
+u16 g_limit_slow_dn_ratio    = 0;
+u32 g_limit_slow_up_total_ms = 0;
+u32 g_limit_slow_dn_total_ms = 0;
+u8  g_limit_slow_up_freq     = 50;
+u8  g_limit_slow_dn_freq     = 50;
 
 /*对需要存储的数据做一个校验字节 上电取出数据的时候的时候会再算一遍再和存储的校验数据比对*/
 static u8 Param_Xor(const u8 *b, u8 len)
@@ -83,7 +90,27 @@ static void Param_ToBuf(u8 *b)
     b[27] = g_limit_slow_up_spd;
     b[28] = g_limit_slow_dn_spd;
 
-    b[29] = Param_Xor(b, 29);
+    b[29] = (u8)g_limit_slow_up_ratio;
+    b[30] = (u8)(g_limit_slow_up_ratio >> 8);
+    b[31] = (u8)g_limit_slow_dn_ratio;
+    b[32] = (u8)(g_limit_slow_dn_ratio >> 8);
+
+    b[33] = (u8)g_limit_slow_up_total_ms;
+    b[34] = (u8)(g_limit_slow_up_total_ms >> 8);
+    b[35] = (u8)(g_limit_slow_up_total_ms >> 16);
+    b[36] = (u8)(g_limit_slow_up_total_ms >> 24);
+
+    b[37] = (u8)g_limit_slow_dn_total_ms;
+    b[38] = (u8)(g_limit_slow_dn_total_ms >> 8);
+    b[39] = (u8)(g_limit_slow_dn_total_ms >> 16);
+    b[40] = (u8)(g_limit_slow_dn_total_ms >> 24);
+
+    b[41] = g_limit_slow_up_freq;
+    b[42] = g_limit_slow_dn_freq;
+    b[43] = 0xFF;   /* 预留 */
+    b[44] = 0xFF;   /* 预留 */
+
+    b[45] = Param_Xor(b, 45);
 }
 
 /*上电后把EEPROM数据取出装载到程序运行全局变量中*/
@@ -95,7 +122,7 @@ void Param_Load(void)
     Eeprom_Read(EEPROM_ADDR_PARAM, b, PARAM_SIZE);
 
     if (b[0] != PARAM_MAGIC0 || b[1] != PARAM_MAGIC1 ||
-        b[29] != Param_Xor(b, 29))
+        b[45] != Param_Xor(b, 45))
     {
         g_lim_up = DEFAULT_LIM_UP;
         g_lim_dn = DEFAULT_LIM_DN;
@@ -116,6 +143,13 @@ void Param_Load(void)
         g_limit_run_spd        = 50;
         g_limit_slow_up_spd    = 10;
         g_limit_slow_dn_spd    = 10;
+
+        g_limit_slow_up_ratio    = 0;
+        g_limit_slow_dn_ratio    = 0;
+        g_limit_slow_up_total_ms = 0;
+        g_limit_slow_dn_total_ms = 0;
+        g_limit_slow_up_freq     = 50;
+        g_limit_slow_dn_freq     = 50;
         return;
     }
 
@@ -146,6 +180,22 @@ void Param_Load(void)
     g_limit_run_spd     = b[26];
     g_limit_slow_up_spd = b[27];
     g_limit_slow_dn_spd = b[28];
+
+    g_limit_slow_up_ratio    = (u16)b[29] | ((u16)b[30] << 8);
+    g_limit_slow_dn_ratio    = (u16)b[31] | ((u16)b[32] << 8);
+    g_limit_slow_up_total_ms = (u32)b[33] | ((u32)b[34] << 8) | ((u32)b[35] << 16) | ((u32)b[36] << 24);
+    g_limit_slow_dn_total_ms = (u32)b[37] | ((u32)b[38] << 8) | ((u32)b[39] << 16) | ((u32)b[40] << 24);
+    g_limit_slow_up_freq     = b[41];
+    g_limit_slow_dn_freq     = b[42];
+
+    if (g_limit_slow_up_ratio > 1000)
+        g_limit_slow_up_ratio = 0;
+    if (g_limit_slow_dn_ratio > 1000)
+        g_limit_slow_dn_ratio = 0;
+    if (g_limit_slow_up_freq == 0 || g_limit_slow_up_freq > 100)
+        g_limit_slow_up_freq = 50;
+    if (g_limit_slow_dn_freq == 0 || g_limit_slow_dn_freq > 100)
+        g_limit_slow_dn_freq = 50;
 
     if (g_limit_door_height_cm > 999)
         g_limit_door_height_cm = 0;

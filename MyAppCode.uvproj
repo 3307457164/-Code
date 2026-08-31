@@ -591,6 +591,11 @@
               <FileType>1</FileType>
               <FilePath>.\LimApp\LStateMachine_Running.c</FilePath>
             </File>
+            <File>
+              <FileName>LStateMachine_Memory.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine_Memory.c</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

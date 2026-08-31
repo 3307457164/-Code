@@ -3,6 +3,7 @@
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Learn.h"
 #include "LStateMachine_Running.h"
+#include "LStateMachine_Memory.h"
 
 static LSM_State_t g_state = LSM_STATE_WORK;
 
@@ -27,6 +28,12 @@ const LSM_TransItem_t code g_lsm_trans[] = {
 
     {LSM_STATE_RUNNING, EVENT_KEY_RETURN,     LRunning_OnReturn},
     {LSM_STATE_RUNNING, EVENT_RUN_COMPLETE,   LRunning_OnComplete},
+
+    {LSM_STATE_MEMORY, EVENT_KEY_UP,          LMemory_OnKeyUp},
+    {LSM_STATE_MEMORY, EVENT_KEY_DOWN,        LMemory_OnKeyDown},
+    {LSM_STATE_MEMORY, EVENT_KEY_CONFIRM,     LMemory_OnConfirm},
+    {LSM_STATE_MEMORY, EVENT_KEY_RETURN,      LMemory_OnReturn},
+    {LSM_STATE_MEMORY, EVENT_RUN_COMPLETE,    LMemory_OnComplete},
 };
 
 #define LSM_TRANS_SIZE (sizeof(g_lsm_trans) / sizeof(g_lsm_trans[0]))
@@ -37,6 +44,7 @@ const LSM_Entry code g_lsm_entry[] = {
     LSetup_Entry,
     LLearn_Entry,
     LRunning_Entry,
+    LMemory_Entry,
 };
 
 typedef void (*LSM_TickFn)(void);
@@ -45,6 +53,7 @@ const LSM_TickFn code g_lsm_tick[] = {
     LSetup_Tick,
     LLearn_Tick,
     LRunning_Tick,
+    LMemory_Tick,
 };
 
 void LSM_Init(void)

@@ -4,6 +4,7 @@
 #include "LStateMachine.h"
 
 void LSetup_Entry(void);
+void LSetup_KeepIndex(void);
 void LSetup_Tick(void);
 
 LSM_State_t LSetup_OnKeyUp(void);

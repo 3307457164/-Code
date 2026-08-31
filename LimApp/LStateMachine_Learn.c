@@ -1,4 +1,5 @@
 #include "LStateMachine_Learn.h"
+#include "LStateMachine_Setup.h"
 #include "StateMachine_Learn.h"
 
 extern u8 g_learn_external;
@@ -66,6 +67,7 @@ LSM_State_t LLearn_OnBack(void)
     if (st != STATE_LEARN)
     {
         g_learn_external = 0;
+        LSetup_KeepIndex();
         return LSM_STATE_SETUP;
     }
     return LSM_STATE_LEARN;

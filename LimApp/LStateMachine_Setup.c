@@ -1,5 +1,6 @@
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Learn.h"
+#include "LStateMachine_Memory.h"
 #include "OLED.h"
 #include "Param.h"
 
@@ -41,6 +42,7 @@ static u8  g_lsetup_lang;      /* 1=语言切换子界面 */
 static u8  g_lsetup_save_show; /* 1=显示保存提示 */
 static u16 g_lsetup_save_tick; /* 保存提示计数 */
 static u8  g_edit_type;
+static u8  g_lsetup_keep_index; /* 1=从记忆/配对返回保留菜单位置 */
 
 /* 待保存限位参数：长按确认前不参与 Work/Running */
 static u16 g_pend_limit_door_height_cm;
@@ -458,7 +460,11 @@ static void LSetup_EnterEdit(void)
  */
 void LSetup_Entry(void)
 {
-    g_lsetup_index = 0;
+    if (g_lsetup_keep_index)
+        g_lsetup_keep_index = 0;
+    else
+        g_lsetup_index = 0;
+
     g_lsetup_mode  = 0;
     g_lsetup_lang  = 0;
     g_lsetup_save_show = 0;
@@ -470,6 +476,14 @@ void LSetup_Entry(void)
     g_pend_limit_slow_dn_spd    = g_limit_slow_dn_spd;
 
     LSetup_DrawMenu();
+}
+
+/**
+ * @brief 从记忆/配对返回 Setup 时保留当前菜单位置
+ */
+void LSetup_KeepIndex(void)
+{
+    g_lsetup_keep_index = 1;
 }
 
 /**
@@ -591,8 +605,14 @@ LSM_State_t LSetup_OnConfirm(void)
         return LSM_STATE_SETUP;
     }
 
+    if (item == 2 || item == 3)
+    {
+        LMemory_SetItem((item == 2) ? 0 : 1);
+        return LSM_STATE_MEMORY;
+    }
+
     if (g_lsetup_menu[item].type == LSETUP_EDIT_NONE)
-        return LSM_STATE_SETUP;   /* 上下缓行高度暂不设置 */
+        return LSM_STATE_SETUP;
 
     LSetup_EnterEdit();
     return LSM_STATE_SETUP;
