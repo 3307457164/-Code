@@ -5,56 +5,56 @@
 #include "Motor.h"
 #include "Param.h"
 #include "SysTick.h"
+#include <stdio.h>
 
 extern u8 g_lang_cn;
 
-#define LMEM_TIMEOUT_MS  180000u   /* 记忆运行超时：实际转动 180 秒强制停 */
+#define LMEM_TIMEOUT_MS  180000u   /* 标定运行超时：实际转动 180 秒强制停 */
+#define LMEM_MIN_CAL_MS  2000u     /* 最短有效标定时间：太短说明没走完全程 */
+#define LMEM_DEBUG 1               /* 1=打印标定按键/启动调试 0=关 */
 
-static u8  g_mem_item;        /* 0=上缓行 1=下缓行 */
 static u8  g_mem_dir;         /* 当前运行方向 */
 static u8  g_mem_moving;      /* 1=电机运行中 */
 static u8  g_mem_paused;      /* 1=已暂停 */
-static u8  g_mem_recorded;    /* 1=已记录缓行点 */
 static u32 g_mem_tick;        /* 累计运行时间(ms) */
-static u32 g_mem_rec_tick;    /* 记录点运行时间(ms) */
 static u16 g_mem_last_tick;   /* 上次采样 SysTick(1ms) */
 static u8  g_mem_status_tick; /* 限位状态轮询计数 */
 static u16 g_mem_done_tick;   /* 完成提示停留计数 */
 
 /**
- * @brief 画记忆初始提示
+ * @brief 画标定初始提示
  */
 static void LMemory_DrawPrompt(void)
 {
     OLED_Clear();
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 16, (char *)"按上下键运行", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"按确认键记录位置", OLED_8X16);
+        OLED_ShowString(0, 16, (char *)"上键标定开门", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"下键标定关门", OLED_8X16);
     }
     else
     {
-        OLED_ShowString(0, 16, (char *)"Up/Dn to run", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"OK to record", OLED_8X16);
+        OLED_ShowString(0, 16, (char *)"Up: Cal Open", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"Dn: Cal Close", OLED_8X16);
     }
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
 /**
- * @brief 画运行中界面
+ * @brief 画标定运行中界面
  */
 static void LMemory_DrawRunning(void)
 {
     OLED_Clear();
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 16, (char *)(g_mem_dir == LSM_RUN_OPEN ? "上行中..." : "下行中..."), OLED_8X16);
-        OLED_ShowString(0, 48, (char *)(g_mem_item == 0 ? "确认记录上缓行" : "确认记录下缓行"), OLED_8X16);
+        OLED_ShowString(0, 16, (char *)(g_mem_dir == LSM_RUN_OPEN ? "上行标定中..." : "下行标定中..."), OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"到限位自动记录", OLED_8X16);
     }
     else
     {
-        OLED_ShowString(0, 16, (char *)(g_mem_dir == LSM_RUN_OPEN ? "Moving Up..." : "Moving Dn..."), OLED_8X16);
-        OLED_ShowString(0, 48, (char *)(g_mem_item == 0 ? "OK record UpSlow" : "OK record DnSlow"), OLED_8X16);
+        OLED_ShowString(0, 16, (char *)(g_mem_dir == LSM_RUN_OPEN ? "Cal UP..." : "Cal DN..."), OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"Stop at limit", OLED_8X16);
     }
     OLED_UpdateArea(0, 0, 128, 64);
 }
@@ -79,37 +79,22 @@ static void LMemory_DrawPaused(void)
 }
 
 /**
- * @brief 画已记录提示
- */
-static void LMemory_DrawRecorded(void)
-{
-    OLED_Clear();
-    if (g_lang_cn)
-    {
-        OLED_ShowString(0, 16, (char *)"已记录", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"继续到限位", OLED_8X16);
-    }
-    else
-    {
-        OLED_ShowString(0, 16, (char *)"Recorded", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"Run to limit", OLED_8X16);
-    }
-    OLED_UpdateArea(0, 0, 128, 64);
-}
-
-/**
- * @brief 画完成/未记录提示
+ * @brief 画标定完成/无效提示
  */
 static void LMemory_DrawDone(u8 ok)
 {
     OLED_Clear();
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 16, (char *)(ok ? "记录完成" : "未记录"), OLED_8X16);
+        OLED_ShowString(0, 16, (char *)(ok ? (g_mem_dir == LSM_RUN_OPEN ? "上行标定完成" : "下行标定完成") : "标定无效"), OLED_8X16);
+        if (!ok)
+            OLED_ShowString(0, 48, (char *)"请重新标定", OLED_8X16);
     }
     else
     {
-        OLED_ShowString(0, 16, (char *)(ok ? "Memory OK" : "No record"), OLED_8X16);
+        OLED_ShowString(0, 16, (char *)(ok ? "Cal Done" : "Cal Invalid"), OLED_8X16);
+        if (!ok)
+            OLED_ShowString(0, 48, (char *)"Try again", OLED_8X16);
     }
     OLED_UpdateArea(0, 0, 128, 64);
 }
@@ -128,61 +113,40 @@ static void LMemory_DrawTimeout(void)
 }
 
 /**
- * @brief 保存记忆结果
+ * @brief 保存标定结果：记录该方向全程总时间和当时频率
+ * @return 1=标定有效已保存 0=时间太短未保存
  */
-static void LMemory_Save(void)
+static u8 LMemory_Save(void)
 {
-    u16 ratio = 0;
+    if (g_mem_tick < LMEM_MIN_CAL_MS)
+        return 0;
 
-    if (g_mem_tick > 0 && g_mem_rec_tick <= g_mem_tick)
-        ratio = (u16)((u32)g_mem_rec_tick * 1000u / g_mem_tick);
-
-    /* 学习方向与缓行方向不一致时比例取反，保证记录点就是缓行点 */
-    if ((g_mem_item == 0 && g_mem_dir == LSM_RUN_CLOSE) ||
-        (g_mem_item == 1 && g_mem_dir == LSM_RUN_OPEN))
-        ratio = (u16)(1000u - ratio);
-
-    if (g_mem_item == 0)
+    if (g_mem_dir == LSM_RUN_OPEN)
     {
-        g_limit_slow_up_ratio    = ratio;
         g_limit_slow_up_total_ms = g_mem_tick;
         g_limit_slow_up_freq     = g_limit_run_spd;
-        /* 换算成显示用的上缓行高度(cm)：比例 x 门高 */
-        g_limit_slow_up_cm = (u16)((u32)ratio * g_limit_door_height_cm / 1000u);
     }
     else
     {
-        g_limit_slow_dn_ratio    = ratio;
         g_limit_slow_dn_total_ms = g_mem_tick;
         g_limit_slow_dn_freq     = g_limit_run_spd;
-        /* 换算成显示用的下缓行高度(cm)：离下限剩余 = (1000 - 比例) x 门高 */
-        g_limit_slow_dn_cm = (u16)((u32)(1000u - ratio) * g_limit_door_height_cm / 1000u);
     }
     Param_Save();
+    return 1;
 }
 
 /**
- * @brief 设置记忆对象
- */
-void LMemory_SetItem(u8 item)
-{
-    g_mem_item = item;
-}
-
-/**
- * @brief 进入记忆界面
+ * @brief 进入行程标定界面
  */
 void LMemory_Entry(void)
 {
-    g_mem_dir        = 0;
-    g_mem_moving     = 0;
-    g_mem_paused     = 0;
-    g_mem_recorded   = 0;
-    g_mem_tick       = 0;
-    g_mem_rec_tick   = 0;
+    g_mem_dir         = 0;
+    g_mem_moving      = 0;
+    g_mem_paused      = 0;
+    g_mem_tick        = 0;
     g_mem_status_tick = 0;
-    g_mem_done_tick  = 0;
-    g_mem_last_tick  = SysTick_GetTick();
+    g_mem_done_tick   = 0;
+    g_mem_last_tick   = SysTick_GetTick();
     LMemory_DrawPrompt();
 }
 
@@ -207,38 +171,41 @@ static void LMemory_Start(u8 dir)
         Motor_RunFreq(-(float)g_limit_run_spd);
 
     g_mem_last_tick = SysTick_GetTick();   /* 电机命令发完后开始计时 */
+#if LMEM_DEBUG
+    printf("CAL GO dir=%u spd=%u\r\n", (u16)dir, (u16)g_limit_run_spd);
+#endif
     LMemory_DrawRunning();
 }
 
 /**
- * @brief 上键
+ * @brief 上键：标定开门
  */
 LSM_State_t LMemory_OnKeyUp(void)
 {
+#if LMEM_DEBUG
+    printf("CAL UP\r\n");
+#endif
     LMemory_Start(LSM_RUN_OPEN);
     return LSM_STATE_MEMORY;
 }
 
 /**
- * @brief 下键
+ * @brief 下键：标定关门
  */
 LSM_State_t LMemory_OnKeyDown(void)
 {
+#if LMEM_DEBUG
+    printf("CAL DN\r\n");
+#endif
     LMemory_Start(LSM_RUN_CLOSE);
     return LSM_STATE_MEMORY;
 }
 
 /**
- * @brief 确认键：记录当前运行时间
+ * @brief 确认键：标定流程不需要，忽略
  */
 LSM_State_t LMemory_OnConfirm(void)
 {
-    if (g_mem_moving && !g_mem_recorded)
-    {
-        g_mem_rec_tick = g_mem_tick;
-        g_mem_recorded = 1;
-        LMemory_DrawRecorded();
-    }
     return LSM_STATE_MEMORY;
 }
 
@@ -262,7 +229,7 @@ LSM_State_t LMemory_OnReturn(void)
 }
 
 /**
- * @brief 记忆完成事件处理，回 Setup
+ * @brief 标定完成事件处理，回 Setup
  */
 LSM_State_t LMemory_OnComplete(void)
 {
@@ -271,12 +238,13 @@ LSM_State_t LMemory_OnComplete(void)
 }
 
 /**
- * @brief 记忆界面心跳
+ * @brief 标定界面心跳
  */
 void LMemory_Tick(void)
 {
     u16 st;
     u16 now;
+    u8  ok;
 
     if (g_mem_done_tick)
     {
@@ -299,7 +267,7 @@ void LMemory_Tick(void)
     g_mem_tick += (u32)(u16)(now - g_mem_last_tick);
     g_mem_last_tick = now;
 
-    /* 运行超时保护：限位未触发且转动时间到 180 秒，强制停并放弃本次记忆 */
+    /* 运行超时保护：限位未触发且转动时间到 180 秒，强制停并放弃本次标定 */
     if (g_mem_tick >= LMEM_TIMEOUT_MS)
     {
         Motor_StopFreq();
@@ -317,23 +285,31 @@ void LMemory_Tick(void)
     if (!Motor_GetRunStatus(&st))
         return;
 
-    if (LSM_SENSOR_LOST_ACTIVE(st) ||
-        (g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
-        (g_mem_dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
+    if (LSM_SENSOR_LOST_ACTIVE(st))
     {
         Motor_StopFreq();
         g_mem_moving = 0;
         g_mem_paused = 0;
-
-        if (g_mem_recorded)
-        {
-            LMemory_Save();
-            LMemory_DrawDone(1);
-        }
-        else
-        {
-            LMemory_DrawDone(0);
-        }
+        LMemory_DrawDone(0);
         g_mem_done_tick = 1;
+        return;
+    }
+
+    /* 限位触发：立即补读一次确认，滤掉单次误读/抖动 */
+    if ((g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
+        (g_mem_dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
+    {
+        if (!Motor_GetRunStatus(&st))
+            return;
+        if ((g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
+            (g_mem_dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
+        {
+            Motor_StopFreq();
+            g_mem_moving = 0;
+            g_mem_paused = 0;
+            ok = LMemory_Save();
+            LMemory_DrawDone(ok);
+            g_mem_done_tick = 1;
+        }
     }
 }

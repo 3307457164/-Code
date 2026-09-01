@@ -16,10 +16,10 @@ static u16 g_warn_tick;   /* 警告显示计数 */
  */
 static u8 LCanRun(void)
 {
-    /* 门高和上下缓行位置都记忆完成才允许运行 */
+    /* 门高和上下行程标定完成才允许运行 */
     if (g_limit_door_height_cm == 0)
         return 0;
-    if (g_limit_slow_up_ratio == 0 || g_limit_slow_dn_ratio == 0)
+    if (g_limit_slow_up_total_ms == 0 || g_limit_slow_dn_total_ms == 0)
         return 0;
     return 1;
 }
@@ -58,7 +58,7 @@ static void LWarn_Draw(void)
 
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 32, (char *)"请先设置门高缓行", OLED_8X16);
+        OLED_ShowString(0, 32, (char *)"请先设置门高标定", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"长按确认进设置", OLED_8X16);
     }
     else
