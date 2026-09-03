@@ -8,6 +8,8 @@
 
 #include "Debug.h"
 
+u8 g_uart_tx_en = 1;   /* 1=串口调试输出开 0=全关（量产关） */
+
 /**
  * @brief 初始化调试串口
  */

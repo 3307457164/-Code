@@ -10,8 +10,31 @@
 #include "Motor.h"
 #include "STC8G_H_Delay.h"
 #include "SysTick.h"
+#include <stdio.h>
 
 extern u8 g_motor_rev;   /* 1=反向安装(左装) */
+
+#define COMM_FAIL_PRINT_CNT 3   /* 连续通信失败多少次打一条日志 */
+static u8 g_comm_fail_cnt;      /* 连续通信失败次数 */
+
+/**
+ * @brief 通信结果统计：连续失败达到阈值打一条，成功即清零
+ */
+static void Motor_CommResult(u8 ok)
+{
+    if (!ok)
+    {
+        if (++g_comm_fail_cnt >= COMM_FAIL_PRINT_CNT)
+        {
+            g_comm_fail_cnt = 0;
+            printf("通信失败 连续%u次\r\n", (u16)COMM_FAIL_PRINT_CNT);
+        }
+    }
+    else
+    {
+        g_comm_fail_cnt = 0;
+    }
+}
 
 /**
  * @brief 按电机安装方向返回实际发送速度
@@ -198,6 +221,7 @@ static u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
     frame[2] = len;
 
     rlen = Motor_SendFrame(frame, 3, resp);
+    Motor_CommResult(rlen != 0);
     if (rlen == 0)
         return 0;
 

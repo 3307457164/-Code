@@ -12,6 +12,46 @@ static AppEvent_t event_buf[EVENT_QUEUE_SIZE];
 /* ── 全局当前状态 ── */
 static AppState_t g_cur_state;
 
+/**
+ * @brief 编码器状态枚举转中文名（日志用）
+ */
+static const char *SM_StateName(u8 s)
+{
+    switch (s)
+    {
+    case STATE_WORK:    return "工作";
+    case STATE_RUNNING: return "运行中";
+    case STATE_SETUP:   return "设置";
+    case STATE_LEARN:   return "遥控配对";
+    default:            return "未知状态";
+    }
+}
+
+/**
+ * @brief 应用事件转中文名（日志用）
+ */
+static const char *SM_EventName(u8 e)
+{
+    switch (e)
+    {
+    case EVENT_KEY_UP:          return "上键";
+    case EVENT_KEY_DOWN:        return "下键";
+    case EVENT_KEY_RETURN:      return "返回键";
+    case EVENT_KEY_CONFIRM:     return "确认键";
+    case EVENT_CONFIRM_LONG:    return "确认长按";
+    case EVENT_KEY_UP_PRESS:    return "上键按下";
+    case EVENT_KEY_DOWN_PRESS:  return "下键按下";
+    case EVENT_KEY_UP_LONG:     return "上键长按";
+    case EVENT_KEY_UP_RELEASE:  return "上键松开";
+    case EVENT_KEY_DOWN_RELEASE: return "下键松开";
+    case EVENT_KEY_DOWN_LONG:   return "下键长按";
+    case EVENT_RUN_COMPLETE:    return "运行完成";
+    case EVENT_PASSWORD_OK:     return "密码通过";
+    case EVENT_CAMERA_OBSTACLE: return "摄像头障碍";
+    default:                    return "其它事件";
+    }
+}
+
 /* ── 转换表 ── */
 const TransItem_t code g_trans_table[] = {
     /* ──── Work 态 ──── */
@@ -104,7 +144,9 @@ void SM_Run(void)
         if (g_trans_table[i].cur_state == g_cur_state && g_trans_table[i].event == event)
         {
             AppState_t new_state = g_trans_table[i].action();//C隐式写法 等价于new_state = (*(g_trans_table[i].action))();   /* 显式版 */
-            printf("状态 %u -> %u (事件%u)\r\n", (u16)g_cur_state, (u16)new_state, (u16)event);
+            printf("状态 %s -> %s (事件:%s)\r\n",
+               SM_StateName(g_cur_state), SM_StateName(new_state),
+               SM_EventName(event));
             if (new_state != g_cur_state)//状态改变
             {
                 g_cur_state = new_state;

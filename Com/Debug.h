@@ -11,6 +11,8 @@
 #include "STC8G_H_NVIC.h"
 #include "STC8G_H_Delay.h"
 
+extern u8 g_uart_tx_en;   /* 串口调试输出总开关 */
+
 /**
  * @brief 初始化调试串口（UART1, P30/P31, 115200, 8N1）
  */

@@ -4,8 +4,48 @@
 #include "LStateMachine_Learn.h"
 #include "LStateMachine_Running.h"
 #include "LStateMachine_Memory.h"
+#include <stdio.h>
 
 static LSM_State_t g_state = LSM_STATE_WORK;
+
+/**
+ * @brief 限位状态枚举转中文名（日志用）
+ */
+static const char *LSM_StateName(u8 s)
+{
+    switch (s)
+    {
+    case LSM_STATE_WORK:    return "工作";
+    case LSM_STATE_SETUP:   return "设置";
+    case LSM_STATE_LEARN:   return "遥控配对";
+    case LSM_STATE_RUNNING: return "运行中";
+    case LSM_STATE_MEMORY:  return "缓行记忆";
+    default:                return "未知状态";
+    }
+}
+
+/**
+ * @brief 应用事件转中文名（日志用）
+ */
+static const char *LSM_EventName(u8 e)
+{
+    switch (e)
+    {
+    case EVENT_KEY_UP:          return "上键";
+    case EVENT_KEY_DOWN:        return "下键";
+    case EVENT_KEY_RETURN:      return "返回键";
+    case EVENT_KEY_CONFIRM:     return "确认键";
+    case EVENT_CONFIRM_LONG:    return "确认长按";
+    case EVENT_KEY_UP_PRESS:    return "上键按下";
+    case EVENT_KEY_DOWN_PRESS:  return "下键按下";
+    case EVENT_KEY_UP_LONG:     return "上键长按";
+    case EVENT_KEY_UP_RELEASE:  return "上键松开";
+    case EVENT_KEY_DOWN_RELEASE: return "下键松开";
+    case EVENT_KEY_DOWN_LONG:   return "下键长按";
+    case EVENT_RUN_COMPLETE:    return "运行完成";
+    default:                    return "其它事件";
+    }
+}
 
 const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_WORK,  EVENT_KEY_UP,          LWork_OnUp},
@@ -83,6 +123,9 @@ void LSM_Run(void)
         {
             LSM_State_t new_state = g_lsm_trans[i].action();
 
+            printf("限位状态 %s -> %s (事件:%s)\r\n",
+                   LSM_StateName(g_state), LSM_StateName(new_state),
+                   LSM_EventName(event));
             if (new_state != g_state)
             {
                 g_state = new_state;
