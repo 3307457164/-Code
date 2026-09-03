@@ -54,6 +54,15 @@ static u8 Work_AngleInRange(float ang)
     while (ang >= 360.0f) ang -= 360.0f;
     while (ang < 0.0f)   ang += 360.0f;
 
+    if (g_motor_rev)
+    {
+        /* 反向安装：开门角度减小，行程 = 从下限沿减小方向到上限 */
+        if (dn > up)
+            return (ang >= up && ang <= dn) ? 1 : 0;
+        return (ang <= dn || ang >= up) ? 1 : 0;
+    }
+
+    /* 正向安装：开门角度增大，行程 = 从下限沿增大方向到上限 */
     if (dn <= up)
         return (ang >= dn && ang <= up) ? 1 : 0;
     return (ang >= dn || ang <= up) ? 1 : 0;

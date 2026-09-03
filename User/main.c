@@ -13,7 +13,7 @@
 #include "StateMachine_Learn.h"     
 #include "RcPair.h"        
 #include "Param.h"    
-#include "Camera.h"     
+#include "Camera.h"
 #include "ModeSelect.h"
 #include "LStateMachine.h"
 #include "Logic.h"

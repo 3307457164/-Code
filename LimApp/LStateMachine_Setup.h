@@ -11,6 +11,8 @@ LSM_State_t LSetup_OnKeyUp(void);
 LSM_State_t LSetup_OnKeyDown(void);
 LSM_State_t LSetup_OnKeyUpLong(void);
 LSM_State_t LSetup_OnKeyDownLong(void);
+LSM_State_t LSetup_OnKeyUpPress(void);
+LSM_State_t LSetup_OnKeyDownPress(void);
 LSM_State_t LSetup_OnConfirm(void);
 LSM_State_t LSetup_OnConfirmLong(void);
 LSM_State_t LSetup_OnBack(void);

@@ -608,6 +608,7 @@ static void Setup_CommitPending(void)
     g_slow_dn_dist = g_pend_slow_dn_dist;
     g_run_spd      = g_pend_run_spd;
     g_door_height_cm = g_pend_door_height_cm;
+    Param_NormalizeLimits();   /* 保存前避开 0/360 边界 */
 }
 
 static void Setup_DrawEdit(void)

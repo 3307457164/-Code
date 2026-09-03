@@ -6,7 +6,7 @@
 
 /* 首启/校验失败默认值（按实际行程改，首次保存后覆盖） */
 #define DEFAULT_LIM_UP   90.0f
-#define DEFAULT_LIM_DN    0.0f
+#define DEFAULT_LIM_DN    0.1f
 #define DEFAULT_SLOW_SPD  10     /* 上/下缓行速度默认 (Hz) */
 #define DEFAULT_SLOW_DIST 10     /* 上/下缓行距离默认 (cm) */
 #define DEFAULT_RUN_SPD   50     /* 整体运行速度默认 (Hz) */
@@ -17,6 +17,7 @@
 
 extern u8 g_control_mode;/*上电根据标志位来进入限位开模式还是编码器模式*/
 extern u8 g_boot_flag;	 /* 为0表示没有选择模式 第一次上电会进入模式选择*/
+extern u8 g_motor_rev;   /* 1=电机反向安装(左装) 0=正向(右装) */
 
 extern float g_lim_up;    /* 上限位角度（连续角 0~360） */
 extern float g_lim_dn;    /* 下限位角度 */
@@ -43,5 +44,6 @@ extern u8  g_limit_slow_dn_freq;    //下缓行记忆时运行频率
 
 void Param_Load(void);    /* 上电调用：读 EEPROM，校验失败用默认值 */
 void Param_Save(void);    /* 保存到 EEPROM（擦扇区+写） */
+void Param_NormalizeLimits(void); /* 限位角避开 0/360 边界值 */
 
 #endif

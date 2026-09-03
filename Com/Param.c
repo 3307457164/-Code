@@ -24,6 +24,7 @@ u16 g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 
 u8 g_control_mode = CONTROL_ENCODER;
 u8 g_boot_flag    = 0;
+u8 g_motor_rev    = 0;   /* 1=反向安装(左装) */
 
 u16 g_limit_door_height_cm = 0;
 u16 g_limit_slow_up_cm     = 0;
@@ -38,6 +39,24 @@ u32 g_limit_slow_up_total_ms = 0;
 u32 g_limit_slow_dn_total_ms = 0;
 u8  g_limit_slow_up_freq     = 50;
 u8  g_limit_slow_dn_freq     = 50;
+
+/**
+ * @brief 限位角避开 0/360 边界值
+ * @note  VFD 实测：target=0 会立即停，target=360 会中途反向/提前停，
+ *        0 与 360 都归一化到内侧小偏移，物理误差可忽略
+ */
+void Param_NormalizeLimits(void)
+{
+    if (g_lim_up >= 360.0f)
+        g_lim_up = 359.9f;
+    else if (g_lim_up <= 0.0f)
+        g_lim_up = 0.1f;
+
+    if (g_lim_dn >= 360.0f)
+        g_lim_dn = 359.9f;
+    else if (g_lim_dn <= 0.0f)
+        g_lim_dn = 0.1f;
+}
 
 /*对需要存储的数据做一个校验字节 上电取出数据的时候的时候会再算一遍再和存储的校验数据比对*/
 static u8 Param_Xor(const u8 *b, u8 len)
@@ -107,7 +126,7 @@ static void Param_ToBuf(u8 *b)
 
     b[41] = g_limit_slow_up_freq;
     b[42] = g_limit_slow_dn_freq;
-    b[43] = 0xFF;   /* 预留 */
+    b[43] = g_motor_rev;
     b[44] = 0xFF;   /* 预留 */
 
     b[45] = Param_Xor(b, 45);
@@ -136,6 +155,7 @@ void Param_Load(void)
         g_lang_cn       = 1;
         g_control_mode  = CONTROL_ENCODER;
         g_boot_flag     = 0;
+        g_motor_rev     = 0;
 
         g_limit_door_height_cm = 0;
         g_limit_slow_up_cm     = 0;
@@ -150,6 +170,7 @@ void Param_Load(void)
         g_limit_slow_dn_total_ms = 0;
         g_limit_slow_up_freq     = 50;
         g_limit_slow_dn_freq     = 50;
+        Param_NormalizeLimits();
         return;
     }
 
@@ -158,6 +179,7 @@ void Param_Load(void)
 
     v = (u32)b[6] | ((u32)b[7] << 8) | ((u32)b[8] << 16) | ((u32)b[9] << 24);
     g_lim_dn = *((float *)&v);
+    Param_NormalizeLimits();
 
     g_slow_up_spd  = (b[10] == 0) ? DEFAULT_SLOW_SPD  : b[10];
     g_slow_dn_spd  = (b[11] == 0) ? DEFAULT_SLOW_SPD  : b[11];
@@ -187,6 +209,7 @@ void Param_Load(void)
     g_limit_slow_dn_total_ms = (u32)b[37] | ((u32)b[38] << 8) | ((u32)b[39] << 16) | ((u32)b[40] << 24);
     g_limit_slow_up_freq     = b[41];
     g_limit_slow_dn_freq     = b[42];
+    g_motor_rev              = (b[43] <= 1) ? b[43] : 0;
 
     if (g_limit_slow_up_ratio > 1000)
         g_limit_slow_up_ratio = 0;

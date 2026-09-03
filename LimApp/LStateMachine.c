@@ -16,6 +16,8 @@ const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_SETUP, EVENT_KEY_DOWN,        LSetup_OnKeyDown},
     {LSM_STATE_SETUP, EVENT_KEY_UP_LONG,     LSetup_OnKeyUpLong},
     {LSM_STATE_SETUP, EVENT_KEY_DOWN_LONG,   LSetup_OnKeyDownLong},
+    {LSM_STATE_SETUP, EVENT_KEY_UP_PRESS,    LSetup_OnKeyUpPress},
+    {LSM_STATE_SETUP, EVENT_KEY_DOWN_PRESS,  LSetup_OnKeyDownPress},
     {LSM_STATE_SETUP, EVENT_KEY_CONFIRM,     LSetup_OnConfirm},
     {LSM_STATE_SETUP, EVENT_CONFIRM_LONG,    LSetup_OnConfirmLong},
     {LSM_STATE_SETUP, EVENT_KEY_RETURN,      LSetup_OnBack},

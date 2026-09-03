@@ -11,6 +11,16 @@
 #include "STC8G_H_Delay.h"
 #include "SysTick.h"
 
+extern u8 g_motor_rev;   /* 1=反向安装(左装) */
+
+/**
+ * @brief 按电机安装方向返回实际发送速度
+ */
+static float Motor_DirSpd(float spd)
+{
+    return g_motor_rev ? -spd : spd;
+}
+
 /* ---- 异步读位置状态 ---- */
 static u8  g_pos_act;
 static u8  g_pos_phase;        /* 0=等排空，1=等应答 */
@@ -322,13 +332,14 @@ void Motor_JogPoll(void)
             break;
 
         spd = (g_jog_dir == MOTOR_JOG_UP) ? 25.0f : -25.0f;
+        if (g_motor_rev)
+            spd = -spd;   /* 反向安装：方向镜像 */
 
         if (!Motor_GetPosition(&cur))
             cur = 0.0f;
 
         Motor_FloatToLittle(g_jog_buf + 0, spd);
-        Motor_FloatToLittle(g_jog_buf + 4,
-                            (g_jog_dir == MOTOR_JOG_UP) ?
+        Motor_FloatToLittle(g_jog_buf + 4, (spd > 0.0f) ?
                             (cur + 360.0f) : (cur - 360.0f));
 
         Motor_WriteReg(REG_TARGET_SPEED, 8, g_jog_buf);
@@ -357,7 +368,7 @@ u8 Motor_RunToPos(float speed_hz, float pos_deg)
     Motor_SetMode(MODE_POSITION);
     delay_ms(50);
 
-    Motor_FloatToLittle(buf + 0, speed_hz);
+    Motor_FloatToLittle(buf + 0, Motor_DirSpd(speed_hz));
     Motor_FloatToLittle(buf + 4, pos_deg);
     Motor_WriteReg(0x0C, 8, buf);
     delay_ms(50);
@@ -375,7 +386,7 @@ void Motor_UpdateTarget(float speed_hz, float pos_deg)
 {
     u8 buf[8];
 
-    Motor_FloatToLittle(buf + 0, speed_hz);
+    Motor_FloatToLittle(buf + 0, Motor_DirSpd(speed_hz));
     Motor_FloatToLittle(buf + 4, pos_deg);
 
     Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
@@ -556,7 +567,7 @@ void Motor_RunFreq(float freq_hz)
     delay_ms(50);
 
     /* 写目标频率到 0x04 */
-    Motor_FloatToLittle(buf, freq_hz);
+    Motor_FloatToLittle(buf, Motor_DirSpd(freq_hz));
     Motor_WriteReg(0x04, 4, buf);
     delay_ms(50);
     Motor_WriteReg(0x04, 4, buf);

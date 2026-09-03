@@ -732,6 +732,38 @@ LSM_State_t LSetup_OnKeyDownLong(void)
 }
 
 /**
+ * @brief 上键按下沿：编辑门高/缓行高度时立即加 1（和编码器一致）
+ */
+LSM_State_t LSetup_OnKeyUpPress(void)
+{
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_mode != 1)
+        return LSM_STATE_SETUP;
+
+    if (g_edit_type == LSETUP_EDIT_HEIGHT)
+        LHeight_Step(1);
+    else if (g_edit_type == LSETUP_EDIT_SLOW_CM)
+        LSlowCm_Step(1);
+
+    return LSM_STATE_SETUP;
+}
+
+/**
+ * @brief 下键按下沿：编辑门高/缓行高度时立即减 1（和编码器一致）
+ */
+LSM_State_t LSetup_OnKeyDownPress(void)
+{
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_mode != 1)
+        return LSM_STATE_SETUP;
+
+    if (g_edit_type == LSETUP_EDIT_HEIGHT)
+        LHeight_Step(-1);
+    else if (g_edit_type == LSETUP_EDIT_SLOW_CM)
+        LSlowCm_Step(-1);
+
+    return LSM_STATE_SETUP;
+}
+
+/**
  * @brief 确认键
  */
 LSM_State_t LSetup_OnConfirm(void)

@@ -243,6 +243,7 @@ void Running_OnPosUpdate(float raw)
 {
     float diff, move;
     u16 now;
+    u8  raw_up;
 
     if (!g_pos_run_act)
         return;
@@ -273,12 +274,18 @@ void Running_OnPosUpdate(float raw)
     else if (diff < -180.0f) diff += 360.0f;
     if (diff < 0.0f)        diff = -diff;
 
-    /* 缓行切换：按运行方向算剩余角度 */
+    /* 缓行切换：按运行方向和安装方向算剩余角度 */
     if (!g_slow_switched)
     {
-        float remaining = (g_run_mode == RUN_MODE_OPEN) ?
-                          (g_pos_target - raw) : (raw - g_pos_target);
+        float remaining;
 
+        /* 1=本次运行会让角度读数增大；反向安装时开门角度反而减小 */
+        if (g_run_mode == RUN_MODE_OPEN)
+            raw_up = g_motor_rev ? 0 : 1;
+        else
+            raw_up = g_motor_rev ? 1 : 0;
+
+        remaining = raw_up ? (g_pos_target - raw) : (raw - g_pos_target);
         if (remaining < 0.0f)
             remaining += 360.0f;
 
