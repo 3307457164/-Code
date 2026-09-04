@@ -355,7 +355,7 @@ void Motor_JogPoll(void)
         if ((u16)(SysTick_GetTick() - g_jog_tick) < 50)
             break;
 
-        spd = (g_jog_dir == MOTOR_JOG_UP) ? 25.0f : -25.0f;
+        spd = (g_jog_dir == MOTOR_JOG_UP) ? 50.0f : -50.0f;
         if (g_motor_rev)
             spd = -spd;   /* 反向安装：方向镜像 */
 

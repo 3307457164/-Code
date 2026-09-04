@@ -124,12 +124,12 @@ static u8 LMemory_Save(void)
     if (g_mem_dir == LSM_RUN_OPEN)
     {
         g_limit_slow_up_total_ms = g_mem_tick;
-        g_limit_slow_up_freq     = g_limit_run_spd;
+        g_limit_slow_up_freq     = g_limit_cal_spd;
     }
     else
     {
         g_limit_slow_dn_total_ms = g_mem_tick;
-        g_limit_slow_dn_freq     = g_limit_run_spd;
+        g_limit_slow_dn_freq     = g_limit_cal_spd;
     }
     Param_Save();
     return 1;
@@ -166,13 +166,13 @@ static void LMemory_Start(u8 dir)
     g_mem_paused = 0;
 
     if (dir == LSM_RUN_OPEN)
-        Motor_RunFreq((float)g_limit_run_spd);
+        Motor_RunFreq((float)g_limit_cal_spd);
     else
-        Motor_RunFreq(-(float)g_limit_run_spd);
+        Motor_RunFreq(-(float)g_limit_cal_spd);
 
     g_mem_last_tick = SysTick_GetTick();   /* 电机命令发完后开始计时 */
 #if LMEM_DEBUG
-    printf("CAL GO dir=%u spd=%u\r\n", (u16)dir, (u16)g_limit_run_spd);
+    printf("CAL GO dir=%u spd=%u\r\n", (u16)dir, (u16)g_limit_cal_spd);
 #endif
     LMemory_DrawRunning();
 }

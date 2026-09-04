@@ -57,10 +57,14 @@ static const SetupItem_t code g_setup_menu[] = {
 #define SETUP_MODE_EDIT  1
 #define SETUP_MODE_LANG  2
 #define SETUP_MODE_RESET 3
+#define SETUP_MODE_EXIT  4
 #define SETUP_SAVE_TICKS 125    /* "保存"停留约 1s（125 x 8ms） */
 
 /* ---- 当前状态 ---- */
 static u8 g_menu_index = 0;   /* 当前选中项 */
+static u8 g_sess_up_set  = 0; /* 本次进 Setup 是否重新设过上限位角度 */
+static u8 g_sess_dn_set  = 0; /* 本次进 Setup 是否重新设过下限位角度 */
+static u8 g_lang_snap    = 1; /* 进入 Setup 时的语言快照 */
 u8 g_lang_cn    = 1;   /* 1=中文 0=英文，由 Param_Load 从 EEPROM 恢复 */
 static u8 g_hl_y       = SETUP_LIST_Y;     /* 高亮条当前 Y */
 static u8 g_hl_target  = SETUP_LIST_Y;     /* 高亮条目标 Y */
@@ -129,14 +133,15 @@ static const char *Setup_ItemName(u8 idx)
     return g_lang_cn ? g_setup_menu[idx].name_cn : g_setup_menu[idx].name_en;
 }
 
+
 /* 画当前页列表（3 项），高亮行反色 */
 static void Setup_DrawList(void)
 {
     u8 i, idx, y;
 
     OLED_Clear();
-    OLED_ShowImage(0, 0, 16, 16, GearIcon);            /* left: gear icon */
-    OLED_ShowString(96, 0, (char *)(g_lang_cn ? "设置" : "Setup"), OLED_8X16);  /* right: setting */
+    OLED_ShowImage(0, 0, 16, 16, GearIcon);
+    OLED_ShowString(96, 0, (char *)(g_lang_cn ? "设置" : "Setup"), OLED_8X16);
 
     for (i = 0; i < SETUP_PAGE_SIZE; i++)
     {
@@ -163,6 +168,7 @@ void Setup_Init(void)
 {
     g_setup_mode = SETUP_MODE_MENU;
     g_menu_index = 0;
+    g_lang_snap  = g_lang_cn;
     g_hl_active  = 0;    /* no animation */
     /* xdata 静态变量上电是垃圾值（大模式），这里显式清零 */
     g_edit_real        = 0.0f;
@@ -178,6 +184,8 @@ void Setup_Init(void)
     g_pend_door_height_cm = g_door_height_cm;
 
     g_angle_touched  = 0;
+    g_sess_up_set = 0;
+    g_sess_dn_set = 0;
     g_save_show        = 0;
     g_save_tick        = 0;
 	  g_height_val = DEFAULT_DOOR_HEIGHT_CM;
@@ -584,9 +592,15 @@ static void Setup_ApplyEditToPending(void)
         if (!g_angle_touched || !g_edit_valid)
             return;
         if (g_edit_item == 1)
+        {
             g_pend_lim_up = g_edit_real;
+            g_sess_up_set = 1;   /* 上限位本次动过：保存时记"已标定"标记 */
+        }
         else if (g_edit_item == 2)
+        {
             g_pend_lim_dn = g_edit_real;
+            g_sess_dn_set = 1;   /* 下限位本次动过 */
+        }
     }
     else if (g_setup_menu[g_edit_item].edit == SETUP_EDIT_HEIGHT)
         Height_Apply();
@@ -609,6 +623,11 @@ static void Setup_CommitPending(void)
     g_run_spd      = g_pend_run_spd;
     g_door_height_cm = g_pend_door_height_cm;
     Param_NormalizeLimits();   /* 保存前避开 0/360 边界 */
+    /* 本次设过的那一侧记入"已标定"位（以点动动过为准，与具体角度值无关） */
+    if (g_sess_up_set)
+        g_enc_lim_up_set = 1;
+    if (g_sess_dn_set)
+        g_enc_lim_dn_set = 1;
 }
 
 static void Setup_DrawEdit(void)
@@ -625,6 +644,10 @@ static void Setup_DrawEdit(void)
         disp_ang = g_lim_up;
     else
         disp_ang = g_lim_dn;
+
+    /* 显示统一"上行=增大"：反向安装时镜像，存储/控制仍用物理角度 */
+    disp_ang = Param_AngleView(disp_ang);
+    ang      = Param_AngleView(ang);
 
     OLED_Clear();
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "设置角度:" : "SetAngle:"), OLED_8X16);
@@ -716,11 +739,11 @@ static void Setup_EditTick(void)
         }
         if (g_edit_valid)
         {
-            u16 v = (u16)(g_edit_real * 10.0f + 0.5f);
+            u16 v = (u16)(Param_AngleView(g_edit_real) * 10.0f + 0.5f);
             if (v != g_edit_angle_shown)       /* 变了才刷屏 */
             {
                 g_edit_angle_shown = v;
-                OLED_ShowFloatNum(72, 16, g_edit_real, 3, 1, OLED_8X16);
+                OLED_ShowFloatNum(72, 16, Param_AngleView(g_edit_real), 3, 1, OLED_8X16);
                 OLED_UpdateArea(72, 16, 48, 16);
             }
         }
@@ -751,7 +774,8 @@ void Setup_AnimTick(void)
         return;
     }
 
-    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET)
+    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET ||
+        g_setup_mode == SETUP_MODE_EXIT)
         return;
 
     if (g_save_show)
@@ -791,7 +815,8 @@ AppState_t Setup_OnKeyUp(void)
 {
     u8 idx;
 
-    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET)
+    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET ||
+        g_setup_mode == SETUP_MODE_EXIT)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
@@ -812,7 +837,8 @@ AppState_t Setup_OnKeyDown(void)
 {
     u8 idx;
 
-    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET)
+    if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET ||
+        g_setup_mode == SETUP_MODE_EXIT)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
@@ -832,7 +858,7 @@ AppState_t Setup_OnKeyDown(void)
 /* 上键长按/按住重复：门高编辑时加 1 */
 AppState_t Setup_OnKeyUpLong(void)
 {
-    if (g_setup_mode == SETUP_MODE_RESET)
+    if (g_setup_mode == SETUP_MODE_RESET || g_setup_mode == SETUP_MODE_EXIT)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT &&
@@ -845,7 +871,7 @@ AppState_t Setup_OnKeyUpLong(void)
 /* 下键长按/按住重复：门高编辑时减 1 */
 AppState_t Setup_OnKeyDownLong(void)
 {
-    if (g_setup_mode == SETUP_MODE_RESET)
+    if (g_setup_mode == SETUP_MODE_RESET || g_setup_mode == SETUP_MODE_EXIT)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT &&
@@ -866,7 +892,7 @@ AppState_t Setup_OnConfirm(void)
     if (g_setup_mode == SETUP_MODE_EDIT)
         return STATE_SETUP;
 
-    if (g_setup_mode == SETUP_MODE_RESET)
+    if (g_setup_mode == SETUP_MODE_RESET || g_setup_mode == SETUP_MODE_EXIT)
         return STATE_SETUP;   /* 短按无效，防误触 */
 
     if (g_setup_mode == SETUP_MODE_LANG)
@@ -936,6 +962,44 @@ AppState_t Setup_OnConfirm(void)
 }
 
 /**
+ * @brief 本次 Setup 会话是否有未保存的修改
+ * @note  角度以“点动过”为准，其它参数比较待保存值与当前值
+ */
+static u8 Setup_HasPending(void)
+{
+    if (g_pend_door_height_cm != g_door_height_cm) return 1;
+    if (g_pend_run_spd != g_run_spd) return 1;
+    if (g_pend_slow_up_spd != g_slow_up_spd) return 1;
+    if (g_pend_slow_dn_spd != g_slow_dn_spd) return 1;
+    if (g_pend_slow_up_dist != g_slow_up_dist) return 1;
+    if (g_pend_slow_dn_dist != g_slow_dn_dist) return 1;
+    if (g_sess_up_set || g_sess_dn_set) return 1;   /* 角度点动过 */
+    if (g_lang_cn != g_lang_snap) return 1;
+    return 0;
+}
+
+/**
+ * @brief 画返回 Work 前的未保存提示页
+ */
+static void Setup_DrawExitPrompt(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(0, 16, (char *)"有修改未保存", OLED_8X16);
+        OLED_ShowString(0, 32, (char *)"长按确认保存", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"返回键直接退出", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(0, 16, (char *)"Unsaved changes", OLED_8X16);
+        OLED_ShowString(0, 32, (char *)"Hold OK to save", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"Back: discard", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
+/**
  * @brief 返回键处理
  *
  * 编辑界面退出时先把修改写入待保存参数并回到 Setup 菜单，
@@ -971,6 +1035,19 @@ AppState_t Setup_OnBack(void)
     {
         g_setup_mode = SETUP_MODE_MENU;
         Setup_ShowMenu();
+        return STATE_SETUP;
+    }
+    if (g_setup_mode == SETUP_MODE_EXIT)
+    {
+        g_setup_mode = SETUP_MODE_MENU;
+        return STATE_WORK;   /* 放弃未保存修改 */
+    }
+
+    /* 菜单模式返回 Work：有未保存修改先弹提示 */
+    if (Setup_HasPending())
+    {
+        g_setup_mode = SETUP_MODE_EXIT;
+        Setup_DrawExitPrompt();
         return STATE_SETUP;
     }
     return STATE_WORK;
@@ -1045,6 +1122,17 @@ AppState_t Setup_OnSaveLong(void)
         Setup_ResetFactory();
         return STATE_SETUP;   /* 实际不会返回 */
     }
+    if (g_setup_mode == SETUP_MODE_EXIT)
+    {
+        /* 未保存提示页：长按确认保存并返回 Work */
+        Setup_CommitPending();
+        Param_Save();
+        g_sess_up_set = 0;
+        g_sess_dn_set = 0;
+        g_lang_snap   = g_lang_cn;
+        Wtn6170_PlayLang(VOICE_SAVE, VOICE_SAVE_EN);
+        return STATE_WORK;
+    }
 
     if (g_setup_mode != SETUP_MODE_MENU)
         return STATE_SETUP;
@@ -1052,6 +1140,9 @@ AppState_t Setup_OnSaveLong(void)
     //Motor_Stop();
     Setup_CommitPending();
     Param_Save();
+    g_sess_up_set = 0;
+    g_sess_dn_set = 0;
+    g_lang_snap   = g_lang_cn;
     Wtn6170_PlayLang(VOICE_SAVE, VOICE_SAVE_EN);   /* 保存语音 */
 
     g_save_show = 1;

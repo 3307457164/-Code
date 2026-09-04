@@ -521,9 +521,9 @@ static void LSetup_RefreshSlowRatios(void)
     }
 
     if (g_limit_slow_up_cm >= h)
-        g_limit_slow_up_ratio = 1000;
+        g_limit_slow_up_ratio = 0;
     else
-        g_limit_slow_up_ratio = (u16)((u32)g_limit_slow_up_cm * 1000u / h);
+        g_limit_slow_up_ratio = (u16)(1000u - (u32)g_limit_slow_up_cm * 1000u / h);
 
     if (g_limit_slow_dn_cm >= h)
         g_limit_slow_dn_ratio = 0;

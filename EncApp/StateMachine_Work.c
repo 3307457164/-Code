@@ -13,6 +13,8 @@
 
 /* ---- 角度不在限位内的警告显示 ---- */
 #define WORK_WARN_TICKS 625    /* 警告停留约 5s（625 x 8ms） */
+#define WORK_RANGE_TOL_DEG 1.0f   /* 启动允许超出端点 1.0°（应大于到位容差 RUN_POS_TOL_DEG 0.5°） */
+
 
 static float g_work_cur_angle; /* Work 态最近一次读到的电机角度 */
 static u8    g_work_cur_valid; /* 1=当前角度缓存有效 */
@@ -36,8 +38,8 @@ static void Work_DrawMain(void)
     OLED_ShowString(0, 32, (char *)(g_lang_cn ? "下限角:" : "Lower:"), OLED_8X16);
     Work_DrawBottom();
 	OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);
-    OLED_ShowFloatNum(56, 16, g_lim_up, 3, 1, OLED_8X16);
-    OLED_ShowFloatNum(56, 32, g_lim_dn, 3, 1, OLED_8X16);
+    OLED_ShowFloatNum(56, 16, Param_AngleView(g_lim_up), 3, 1, OLED_8X16);
+    OLED_ShowFloatNum(56, 32, Param_AngleView(g_lim_dn), 3, 1, OLED_8X16);
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -46,26 +48,40 @@ static u8 Work_AngleInRange(float ang)
 {
     float up = g_lim_up;
     float dn = g_lim_dn;
+    float tol = WORK_RANGE_TOL_DEG;
+    float dist, travel;
 
     while (up >= 360.0f) up -= 360.0f;
     while (up < 0.0f)    up += 360.0f;
     while (dn >= 360.0f) dn -= 360.0f;
     while (dn < 0.0f)    dn += 360.0f;
-    while (ang >= 360.0f) ang -= 360.0f;
-    while (ang < 0.0f)   ang += 360.0f;
 
+    /* 反向安装：把角度与限位镜像到正向安装坐标系，判定逻辑统一 */
     if (g_motor_rev)
     {
-        /* 反向安装：开门角度减小，行程 = 从下限沿减小方向到上限 */
-        if (dn > up)
-            return (ang >= up && ang <= dn) ? 1 : 0;
-        return (ang <= dn || ang >= up) ? 1 : 0;
+        up  = 360.0f - up;
+        dn  = 360.0f - dn;
+        ang = 360.0f - ang;
     }
+    while (ang >= 360.0f) ang -= 360.0f;
+    while (ang < 0.0f)    ang += 360.0f;
 
-    /* 正向安装：开门角度增大，行程 = 从下限沿增大方向到上限 */
-    if (dn <= up)
-        return (ang >= dn && ang <= up) ? 1 : 0;
-    return (ang >= dn || ang <= up) ? 1 : 0;
+    /* 行程 = 从下限沿角度增大方向到上限的弧长 */
+    travel = up - dn;
+    if (travel < 0.0f)
+        travel += 360.0f;
+
+    /* 当前点相对下限的弧长 */
+    dist = ang - dn;
+    if (dist < 0.0f)
+        dist += 360.0f;
+
+    /* 允许落点比行程两端多出 tol 以内（例如超限 0.2° 仍可启动） */
+    if (dist <= travel + tol)
+        return 1;
+    if (dist >= 360.0f - tol)
+        return 1;
+    return 0;
 }
 
 /* ---- 是否能启动开关门：角度有效且落在限位范围内 ---- */
@@ -87,12 +103,15 @@ static void Work_DrawWarn(void)
     OLED_ShowImage(48, 0, 32, 32, WarningIcon);
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 32, (char *)"当前角度不在限位", OLED_8X16);
+        if (Param_LimCalibrated())
+            OLED_ShowString(0, 32, (char *)"当前角度不在限位", OLED_8X16);
+        else
+            OLED_ShowString(0, 32, (char *)"请设置上下限位", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"长按确认键进设置", OLED_8X16);
     }
     else
     {
-        OLED_ShowString(16, 32, (char *)"Out of range", OLED_8X16);
+        OLED_ShowString(16, 32, (char *)(Param_LimCalibrated() ? "Out of range" : "Set U/D Limit"), OLED_8X16);
         OLED_ShowString(12, 48, (char *)"Hold OK Setup", OLED_8X16);
     }
     OLED_UpdateArea(0, 0, 128, 64);
@@ -102,8 +121,17 @@ static void Work_DrawWarn(void)
 void Work_Entry(void)
 {
     g_work_cur_valid = 0;
-    g_work_warn_show = 0;
     g_work_warn_tick = 0;
+
+    /* 上下限位未标定：Work 直接显示常驻警告，防乱按触发运行 */
+    if (!Param_LimCalibrated())
+    {
+        g_work_warn_show = 1;
+        Work_DrawWarn();
+        return;
+    }
+
+    g_work_warn_show = 0;
     Work_DrawMain();
 }
 
@@ -111,16 +139,19 @@ void Work_Entry(void)
  *   仅 Work / Running 界面下刷新显示 */
 void Work_ShowAngle(float ang)
 {
+    float ang_view;
+
     if (SM_GetState() != STATE_WORK && SM_GetState() != STATE_RUNNING)
         return;
 
-    g_work_cur_angle = ang;
+    g_work_cur_angle = ang;   /* 内部仍用物理角度判断限位范围 */
     g_work_cur_valid = 1;
 
     if (g_work_warn_show)
         return;
 
-    OLED_ShowFloatNum(32, 48, ang, 3, 1, OLED_8X16);
+    ang_view = Param_AngleView(ang);   /* 反向安装镜像显示 */
+    OLED_ShowFloatNum(32, 48, ang_view, 3, 1, OLED_8X16);
     OLED_UpdateArea(32, 48, 48, 16);
 }
 
@@ -140,6 +171,9 @@ void Work_AnimTick(void)
         return;
     if (!g_work_warn_show)
         return;
+
+    if (!Param_LimCalibrated())
+        return;   /* 未标定：警告常驻，不自动消失 */
 
     if (++g_work_warn_tick >= WORK_WARN_TICKS)
     {
@@ -161,7 +195,7 @@ AppState_t Work_OnKeyUp(void)
     if (g_work_warn_show)
         return STATE_WORK;
 
-    if (!Work_CanMove())
+    if (!Param_LimCalibrated() || !Work_CanMove())   /* 未标定限位也禁止启动 */
     {
         g_work_warn_show = 1;
         g_work_warn_tick = 0;
@@ -177,7 +211,7 @@ AppState_t Work_OnKeyDown(void)
     if (g_work_warn_show)
         return STATE_WORK;
 
-    if (!Work_CanMove())
+    if (!Param_LimCalibrated() || !Work_CanMove())   /* 未标定限位也禁止启动 */
     {
         g_work_warn_show = 1;
         g_work_warn_tick = 0;

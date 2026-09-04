@@ -69,9 +69,7 @@ void main()
 	OLED_BootAnimation();
     EA = 1;
     ModeSelect_Start();
-    Logic_Init();
-//    if (g_control_mode == CONTROL_LIMIT)LSM_Init();
-//    else SM_Init();              
+    Logic_Init();            
     printf("Init Succes\r\n");
         /* ∂¡…Ë±∏µÿ÷∑ */
     if (Motor_GetDeviceAddr(&dev_addr))

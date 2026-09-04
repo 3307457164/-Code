@@ -39,24 +39,6 @@ static float g_pos_slow_deg;      /* 缓行开始角度 */
 static u8    g_slow_switched;     /* 1=已经切成缓行 */
 
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
-//AppState_t Running_StartOpen(void)
-//{
-//    if (g_run_mode != RUN_MODE_OPEN)
-//    {
-//        g_run_mode = RUN_MODE_OPEN;
-//        Running_Entry();
-//    }
-//    g_pos_target     = g_lim_up;
-//    g_pos_run_act    = 1;
-//    g_pos_arrive_cnt = 0;
-//		    g_last_pos      = 0.0f;
-//    g_pos_stable_cnt = 0;
-//    g_pos_run_tick   = SysTick_GetTick();
-
-//    Motor_RunToPos((float)g_run_spd, g_pos_target);   /* 开门 = 正速度 */
-
-//    return STATE_RUNNING;
-//}
 AppState_t Running_StartOpen(void)
 {
     float range, deg_per_cm;
@@ -75,12 +57,14 @@ AppState_t Running_StartOpen(void)
     g_pos_run_tick   = SysTick_GetTick();
     g_slow_switched  = 0;
 
-    /* 上下限位行程角度（按开门方向展开） */
+    /* 真实门行程角度：取上/下限之间的短弧(<=180度)，缓行距离 cm 才按门高真实比例换算 */
     range = g_lim_up - g_lim_dn;
     if (range < 0.0f)
         range += 360.0f;
-    if (range <= 0.0f || range >= 360.0f)
-        range = 360.0f;
+    if (range > 180.0f)
+        range = 360.0f - range;
+    if (range <= 0.5f)
+        range = 360.0f;   /* 上下限几乎重合的异常兜底 */
 
     /* cm → 角度 */
     if (g_door_height_cm > 0)
@@ -100,30 +84,13 @@ AppState_t Running_StartOpen(void)
     Wtn6170_PlayLang(VOICE_OPEN_DOOR, VOICE_OPEN_DOOR_EN);   /* 开门语音 */
 
     Motor_RunToPos((float)g_run_spd, g_pos_target);
+    OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);
+    OLED_UpdateArea(104, 48, 24, 16);
 
     return STATE_RUNNING;
 }
 
 /* ---- 启动关门 ---- */
-//AppState_t Running_StartClose(void)
-//{
-//    if (g_run_mode != RUN_MODE_CLOSE)
-//    {
-//        g_run_mode = RUN_MODE_CLOSE;
-//        Running_Entry();        /* 停止界面按下键：重画关门界面继续 */
-//    }
-
-//    g_pos_target     = g_lim_dn;
-//    g_pos_run_act    = 1;
-//    g_pos_arrive_cnt = 0;
-//		    g_last_pos      = 0.0f;
-//    g_pos_stable_cnt = 0;
-//    g_pos_run_tick   = SysTick_GetTick();
-
-//    Motor_RunToPos(-(float)g_run_spd, g_pos_target);   /* 关门 = 负速度 */
-
-//    return STATE_RUNNING;
-//}
 AppState_t Running_StartClose(void)
 {
     float range, deg_per_cm;
@@ -143,11 +110,14 @@ AppState_t Running_StartClose(void)
     g_slow_switched  = 0;
 
     /* 行程角度与开门共用同一组上下限位 */
+    /* 真实门行程角度：取上/下限之间的短弧(<=180度)，缓行距离 cm 才按门高真实比例换算 */
     range = g_lim_up - g_lim_dn;
     if (range < 0.0f)
         range += 360.0f;
-    if (range <= 0.0f || range >= 360.0f)
-        range = 360.0f;
+    if (range > 180.0f)
+        range = 360.0f - range;
+    if (range <= 0.5f)
+        range = 360.0f;   /* 上下限几乎重合的异常兜底 */
 
     if (g_door_height_cm > 0)
         deg_per_cm = range / (float)g_door_height_cm;
@@ -166,6 +136,8 @@ AppState_t Running_StartClose(void)
     Wtn6170_PlayLang(VOICE_CLOSE_DOOR, VOICE_CLOSE_DOOR_EN); /* 关门语音 */
 
     Motor_RunToPos(-(float)g_run_spd, g_pos_target);
+    OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);
+    OLED_UpdateArea(104, 48, 24, 16);
 
     return STATE_RUNNING;
 }
@@ -297,6 +269,8 @@ void Running_OnPosUpdate(float raw)
                    (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10);
 #endif
             g_slow_switched = 1;
+            OLED_ShowNum(104, 48, (u16)((g_pos_slow_spd < 0.0f) ? -g_pos_slow_spd : g_pos_slow_spd), 3, OLED_8X16);
+            OLED_UpdateArea(104, 48, 24, 16);
             Motor_UpdateTarget(g_pos_slow_spd, g_pos_target);
         }
     }

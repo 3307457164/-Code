@@ -11,6 +11,10 @@
 #define PARAM_MAGIC0   0x5A
 #define PARAM_MAGIC1   0xA5
 
+/* b[19] 高 2 位：编码器上下限位已标定标记（低 1 位仍是 g_boot_flag） */
+#define PARAM_FLAG_LIM_UP  0x40   /* bit6：上限位角度已设过 */
+#define PARAM_FLAG_LIM_DN  0x20   /* bit5：下限位角度已设过 */
+
 extern u8 g_lang_cn;   /* 1=中文 0=英文 */
 
 float g_lim_up = DEFAULT_LIM_UP;
@@ -25,13 +29,16 @@ u16 g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 u8 g_control_mode = CONTROL_ENCODER;
 u8 g_boot_flag    = 0;
 u8 g_motor_rev    = 0;   /* 1=反向安装(左装) */
+u8 g_enc_lim_up_set = 0;  /* 编码器上限位角度已设过（持久化） */
+u8 g_enc_lim_dn_set = 0;  /* 编码器下限位角度已设过（持久化） */
 
 u16 g_limit_door_height_cm = 0;
 u16 g_limit_slow_up_cm     = 0;
 u16 g_limit_slow_dn_cm     = 0;
-u8  g_limit_run_spd        = 50;
-u8  g_limit_slow_up_spd    = 10;
-u8  g_limit_slow_dn_spd    = 10;
+u8  g_limit_run_spd        = 60;
+u8  g_limit_slow_up_spd    = 30;
+u8  g_limit_slow_dn_spd    = 30;
+u8  g_limit_cal_spd        = DEFAULT_LIM_CAL_SPD;
 
 u16 g_limit_slow_up_ratio    = 0;
 u16 g_limit_slow_dn_ratio    = 0;
@@ -58,6 +65,29 @@ void Param_NormalizeLimits(void)
         g_lim_dn = 0.1f;
 }
 
+/* 显示用角度：反向安装(左装)时编码器物理角度方向相反，
+ * 显示层镜像为"上行增大/下行减小"，便于观察；存储与控制仍用物理角度 */
+float Param_AngleView(float raw)
+{
+    float a = raw;
+
+    if (g_motor_rev)
+    {
+        a = 360.0f - raw;
+        if (a >= 360.0f)
+            a -= 360.0f;
+        else if (a < 0.0f)
+            a += 360.0f;
+    }
+    return a;
+}
+
+
+/* 编码器模式：上下限位都设过才算已标定，未标定禁止 Work 启动/开机引导进 Setup */
+u8 Param_LimCalibrated(void)
+{
+    return (g_enc_lim_up_set && g_enc_lim_dn_set) ? 1 : 0;
+}
 /*对需要存储的数据做一个校验字节 上电取出数据的时候的时候会再算一遍再和存储的校验数据比对*/
 static u8 Param_Xor(const u8 *b, u8 len)
 {
@@ -94,7 +124,10 @@ static void Param_ToBuf(u8 *b)
 
     b[17] = g_lang_cn ? 1 : 0;
     b[18] = g_control_mode;
-    b[19] = g_boot_flag;
+    /* b[19] 低 1 位=是否已选过模式，高 2 位=上下限位标定标记（记录布局不变，老记录兼容） */
+    b[19] = (u8)(g_boot_flag |
+                 (g_enc_lim_up_set ? PARAM_FLAG_LIM_UP : 0) |
+                 (g_enc_lim_dn_set ? PARAM_FLAG_LIM_DN : 0));
 
     b[20] = (u8)g_limit_door_height_cm;
     b[21] = (u8)(g_limit_door_height_cm >> 8);
@@ -127,7 +160,7 @@ static void Param_ToBuf(u8 *b)
     b[41] = g_limit_slow_up_freq;
     b[42] = g_limit_slow_dn_freq;
     b[43] = g_motor_rev;
-    b[44] = 0xFF;   /* 预留 */
+    b[44] = g_limit_cal_spd;  /* 限位模式行程标定速度 */
 
     b[45] = Param_Xor(b, 45);
 }
@@ -156,13 +189,16 @@ void Param_Load(void)
         g_control_mode  = CONTROL_ENCODER;
         g_boot_flag     = 0;
         g_motor_rev     = 0;
+        g_enc_lim_up_set = 0;
+        g_enc_lim_dn_set = 0;
 
         g_limit_door_height_cm = 0;
         g_limit_slow_up_cm     = 0;
         g_limit_slow_dn_cm     = 0;
-        g_limit_run_spd        = 50;
-        g_limit_slow_up_spd    = 10;
-        g_limit_slow_dn_spd    = 10;
+        g_limit_run_spd        = 60;
+        g_limit_slow_up_spd    = 30;
+        g_limit_slow_dn_spd    = 30;
+        g_limit_cal_spd        = DEFAULT_LIM_CAL_SPD;
 
         g_limit_slow_up_ratio    = 0;
         g_limit_slow_dn_ratio    = 0;
@@ -193,7 +229,9 @@ void Param_Load(void)
 
     g_lang_cn = (b[17] <= 1) ? b[17] : 1;
     g_control_mode = (b[18] <= 1) ? b[18] : CONTROL_ENCODER;
-    g_boot_flag    = (b[19] <= 1) ? b[19] : 0;
+    g_boot_flag       = (u8)(b[19] & 0x01);      /* 低 1 位：是否已选过模式 */
+    g_enc_lim_up_set  = (b[19] & PARAM_FLAG_LIM_UP) ? 1 : 0;
+    g_enc_lim_dn_set  = (b[19] & PARAM_FLAG_LIM_DN) ? 1 : 0;
 
     g_limit_door_height_cm = (u16)b[20] | ((u16)b[21] << 8);
     g_limit_slow_up_cm     = (u16)b[22] | ((u16)b[23] << 8);
@@ -202,6 +240,7 @@ void Param_Load(void)
     g_limit_run_spd     = b[26];
     g_limit_slow_up_spd = b[27];
     g_limit_slow_dn_spd = b[28];
+    g_limit_cal_spd     = b[44];
 
     g_limit_slow_up_ratio    = (u16)b[29] | ((u16)b[30] << 8);
     g_limit_slow_dn_ratio    = (u16)b[31] | ((u16)b[32] << 8);
@@ -228,11 +267,13 @@ void Param_Load(void)
         g_limit_slow_dn_cm = 0;
 
     if (g_limit_run_spd == 0 || g_limit_run_spd > 100)
-        g_limit_run_spd = 50;
+        g_limit_run_spd = 60;
     if (g_limit_slow_up_spd == 0 || g_limit_slow_up_spd > 100)
-        g_limit_slow_up_spd = 10;
+        g_limit_slow_up_spd = 30;
     if (g_limit_slow_dn_spd == 0 || g_limit_slow_dn_spd > 100)
-        g_limit_slow_dn_spd = 10;
+        g_limit_slow_dn_spd = 30;
+    if (g_limit_cal_spd == 0 || g_limit_cal_spd > 100)
+        g_limit_cal_spd = DEFAULT_LIM_CAL_SPD;
 }
 
 /*参数保存 触发一次保存存所有数据*/

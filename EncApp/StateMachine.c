@@ -3,6 +3,7 @@
 #include "StateMachine_Setup.h"
 #include "StateMachine_Running.h"
 #include "StateMachine_Learn.h"
+#include "Param.h"
 #include <stdio.h>
 
 #define EVENT_QUEUE_SIZE 16
@@ -122,10 +123,11 @@ AppState_t SM_GetState(void)
 {
     return g_cur_state;
 }
+
 void SM_Init(void)
 {
     SM_QueueInit();
-    g_cur_state = STATE_WORK;
+    g_cur_state = STATE_WORK;   /* 未标定由 Work 常驻警告提示，不强制进 Setup */
     SM_EnterState(g_cur_state);
 }
 
