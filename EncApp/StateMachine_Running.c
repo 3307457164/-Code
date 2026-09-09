@@ -36,7 +36,7 @@ static u8    g_pos_stable_cnt;/* 连续静止计数 */
 /*缓行状态变量*/
 static float g_pos_slow_spd;      /* 缓行速度（带方向） */
 static float g_pos_slow_deg;      /* 缓行开始角度 */
-static u8    g_slow_switched;     /* 1=已经切成缓行 */
+static u8    g_slow_switched;     /* 1=already switched to slow */
 
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
 AppState_t Running_StartOpen(void)
@@ -221,6 +221,8 @@ void Running_OnPosUpdate(float raw)
         return;
 
     now = SysTick_GetTick();
+
+    Test_ReadDiag(raw);   /* temp diag */
 
     if ((u16)(now - g_pos_run_tick) >= RUN_POS_TIMEOUT_MS)
     {

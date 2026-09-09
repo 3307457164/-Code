@@ -631,3 +631,134 @@ u8 Motor_GetRunStatus(u16 *status)
 
     return 1;
 }
+
+void Test_DumpVfdCfg(void)
+{
+    static const u8 addrs[] = {0x5E,0x6A,0x6C,0x6E,0x70,0x72,0x74,0x76,0x77,
+                               0x8E,0x90,0x92,0x94,0x98,0x99,0x9A,0x9C,0xA0};
+    static const u8 lens[]  = {0x02,0x02,0x02,0x02,0x02,0x02,0x01,0x02,0x01,
+                               0x02,0x02,0x02,0x02,0x01,0x01,0x02,0x02,0x01};
+    u8 i, n, dat[2];
+    u16 raw;
+
+    n = sizeof(addrs);
+    for (i = 0; i < n; i++)
+    {
+        if (Motor_ReadReg(addrs[i], lens[i], dat) == lens[i])
+        {
+            if (lens[i] == 1)
+                printf("R%02X=0x%02X\r\n", (u16)addrs[i], (u16)dat[0]);
+            else
+            {
+                raw = (u16)dat[0] | ((u16)dat[1] << 8);
+                printf("R%02X=0x%04X\r\n", (u16)addrs[i], (u16)raw);
+            }
+        }
+        else
+            printf("R%02X=FAIL\r\n", (u16)addrs[i]);
+    }
+}
+
+/* 测试：上电把额定功率/电流改为 370W / 1.5A 并读回（RAM 写入，断电会还原） */
+/* temp diag: print Pos/Iq/Freq/Status during run */
+void Test_ReadDiag(float pos)
+{
+    u8  dat[4];
+    u8  st[2];
+    float iq, frq;
+    u16 a10, f10, rawS;
+
+    a10 = (u16)(pos * 10.0f + 0.5f);
+    if (pos < 0.0f) a10 = 0;
+    printf("P=%u.%u ", (u16)(a10 / 10u), (u16)(a10 % 10u));
+
+    if (Motor_ReadReg(0x18, 4, dat) != 4)
+        printf("I=FAIL ");
+    else
+    {
+        iq = Motor_LittleToFloat(dat);
+        if (iq < 0.0f)
+            iq = -iq;
+        a10 = (u16)(iq * 10.0f + 0.5f);
+        printf("I=%u.%uA ", (u16)(a10 / 10u), (u16)(a10 % 10u));
+    }
+
+    if (Motor_ReadReg(0x24, 4, dat) != 4)
+        printf("F=FAIL ");
+    else
+    {
+        frq = Motor_LittleToFloat(dat);
+        if (frq < 0.0f)
+            frq = -frq;
+        f10 = (u16)(frq * 10.0f + 0.5f);
+        printf("F=%u.%uHz ", (u16)(f10 / 10u), (u16)(f10 % 10u));
+    }
+
+    if (Motor_ReadReg(0x00, 2, st) == 2)
+    {
+        rawS = (u16)st[0] | ((u16)st[1] << 8);
+        printf("S=%04X\r\n", (u16)rawS);
+    }
+    else
+        printf("S=FAIL\r\n");
+}
+
+void Test_WriteMotorRated(void)
+{
+    u8  dat[2];
+    u8  wait;
+    u16 raw;
+
+    /* 先把驱动切到停机模式(0x02=0)，避免非停机状态拒写 */
+    dat[0] = 0;
+    Motor_WriteReg(0x02, 1, dat);
+    delay_ms(300);
+
+    /* 写 370W: half-float 0x5DC8, 小端 C8 5D */
+    dat[0] = 0xC8;
+    dat[1] = 0x5D;
+    Motor_WriteReg(0x6A, 2, dat);
+    delay_ms(200);
+    Motor_WriteReg(0x6A, 2, dat);
+
+    /* 每秒读一次 0x6A，最多 5 次，驱动忙就多等等 */
+    wait = 0;
+    while (wait < 5)
+    {
+        delay_ms(1000);
+        wait++;
+        if (Motor_ReadReg(0x6A, 2, dat) == 2)
+        {
+            raw = (u16)dat[0] | ((u16)dat[1] << 8);
+            printf("read power[%u] raw=0x%04X\r\n", (u16)wait, (u16)raw);
+            if (raw == 0x5DC8)
+                break;
+        }
+        else
+            printf("read power[%u] FAIL\r\n", (u16)wait);
+    }
+
+    /* 写 1.5A: half-float 0x3E00, 小端 00 3E */
+    dat[0] = 0x00;
+    dat[1] = 0x3E;
+    Motor_WriteReg(0x6E, 2, dat);
+    delay_ms(200);
+    Motor_WriteReg(0x6E, 2, dat);
+
+    /* 同样每秒读一次 0x6E，最多 5 次 */
+    wait = 0;
+    while (wait < 5)
+    {
+        delay_ms(1000);
+        wait++;
+        if (Motor_ReadReg(0x6E, 2, dat) == 2)
+        {
+            raw = (u16)dat[0] | ((u16)dat[1] << 8);
+            printf("read current[%u] raw=0x%04X\r\n", (u16)wait, (u16)raw);
+            if (raw == 0x3E00)
+                break;
+        }
+        else
+            printf("read current[%u] FAIL\r\n", (u16)wait);
+    }
+}

@@ -66,7 +66,7 @@ void main()
     Key_Init();
     Motor_Init();
     Camera_Init(CameraObstacle);
-	OLED_BootAnimation();
+		OLED_BootAnimation();
     EA = 1;
     ModeSelect_Start();
     Logic_Init();            
@@ -76,6 +76,8 @@ void main()
         printf("addr=%02bX\r\n", dev_addr);
     else
         printf("addr=FAIL\r\n");
+		Test_DumpVfdCfg();
+		Test_WriteMotorRated();
     while (1)
     {
         //公共任务继续放主循环扫 各个模式自己的任务放在各自自己的函数里面跑

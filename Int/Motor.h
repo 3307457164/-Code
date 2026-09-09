@@ -59,5 +59,7 @@ void Motor_RunFreq(float freq_hz);/*频率模式运行函数*/
 void Motor_StopFreq(void);/*频率模式停止函数*/
 u8   Motor_GetRunStatus(u16 *status);/*获取限位开关开关状态 限位开关位为0则表示按下*/
 
-void Test_LimitStatus_1S(void);
+void Test_DumpVfdCfg(void);
+void Test_ReadDiag(float pos);       /* temp diag: Pos/Iq/Freq/Status */
+void Test_WriteMotorRated(void);
 #endif
