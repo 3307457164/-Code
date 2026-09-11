@@ -45,6 +45,7 @@ static float Motor_DirSpd(float spd)
 }
 
 /* ---- 异步读位置状态 ---- */
+static u16 g_dbg_posfail;      /* 读位置失败日志节流计数 */
 static u8  g_pos_act;
 static u8  g_pos_phase;        /* 0=等排空，1=等应答 */
 static u16 g_pos_tick;
@@ -175,6 +176,21 @@ static u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
 
     g_pos_act = 0;
 
+    /* 调试：记录所有"速度+目标位置"成对写入(0x0C~0x13)，用于定位运行中目标被改写 */
+    if (reg == REG_TARGET_SPEED && len == 8)
+    {
+        float dbg_spd = Motor_LittleToFloat(dat);
+        float dbg_pos = Motor_LittleToFloat(dat + 4);
+        u16   dbg_s10, dbg_p10;
+
+        dbg_s10 = (u16)((dbg_spd < 0.0f ? -dbg_spd : dbg_spd) * 10.0f + 0.5f);
+        dbg_p10 = (u16)((dbg_pos < 0.0f ? -dbg_pos : dbg_pos) * 10.0f + 0.5f);
+        printf("写目标 速度=%s%u.%u 位置=%u.%u\r\n",
+               (dbg_spd < 0.0f) ? "-" : "",
+               (u16)(dbg_s10 / 10u), (u16)(dbg_s10 % 10u),
+               (u16)(dbg_p10 / 10u), (u16)(dbg_p10 % 10u));
+    }
+
     frame[0] = VFD_ADDR_WRITE;
     frame[1] = reg;
     frame[2] = len;
@@ -182,6 +198,8 @@ static u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
         frame[3 + i] = dat[i];
 
     crc = Motor_CRC8(frame, (u8)(3 + len));
+
+
     for (i = 0; i < 3 + len; i++)
     {
         S2BUF = frame[i];
@@ -524,11 +542,17 @@ u8 Motor_AsyncPollPos(float *pos)
         }
         if (COM2.RX_Cnt > 0 && (u16)(now - g_pos_rx_tick) >= MOTOR_ASYNC_IDLE_MS)
         {
+            g_dbg_posfail++;
+            if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
+                printf("读位置失败:残帧 收%u字节 第%u次\r\n", (u16)COM2.RX_Cnt, (u16)g_dbg_posfail);
             g_pos_act = 0;
             COM2.RX_Cnt = 0;
         }
         else if ((u16)(now - g_pos_tick) > MOTOR_ASYNC_RESP_TIMEOUT)
         {
+            g_dbg_posfail++;
+            if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
+                printf("读位置失败:无应答 第%u次\r\n", (u16)g_dbg_posfail);
             g_pos_act = 0;
             COM2.RX_Cnt = 0;
         }
@@ -540,6 +564,10 @@ u8 Motor_AsyncPollPos(float *pos)
 
     if (rlen != 4 || rx_crc != RX2_Buffer[5])
     {
+        g_dbg_posfail++;
+        if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
+            printf("读位置失败:校验错 rlen=%u 收%u字节 第%u次\r\n",
+                   (u16)rlen, (u16)COM2.RX_Cnt, (u16)g_dbg_posfail);
         g_pos_act = 0;
         COM2.RX_Cnt = 0;
         return 0;
@@ -550,6 +578,7 @@ u8 Motor_AsyncPollPos(float *pos)
 
     g_pos_act = 0;
     COM2.RX_Cnt = 0;
+    g_dbg_posfail = 0;
 
     if (pos)
         *pos = Motor_LittleToFloat(dat);
@@ -632,6 +661,20 @@ u8 Motor_GetRunStatus(u16 *status)
     return 1;
 }
 
+/**
+ * @brief 读 VFD 内部目标角度(0x10)
+ * @return 成功返回角度(0~360)，失败返回 -1
+ */
+float Motor_GetVfdTargetPos(void)
+{
+    u8 dat[4];
+
+    if (Motor_ReadReg(REG_TARGET_POSITION, 4, dat) != 4)
+        return -1.0f;
+
+    return Motor_LittleToFloat(dat);
+}
+
 void Test_DumpVfdCfg(void)
 {
     static const u8 addrs[] = {0x5E,0x6A,0x6C,0x6E,0x70,0x72,0x74,0x76,0x77,
@@ -659,106 +702,64 @@ void Test_DumpVfdCfg(void)
     }
 }
 
-/* 测试：上电把额定功率/电流改为 370W / 1.5A 并读回（RAM 写入，断电会还原） */
-/* temp diag: print Pos/Iq/Freq/Status during run */
-void Test_ReadDiag(float pos)
-{
-    u8  dat[4];
-    u8  st[2];
-    float iq, frq;
-    u16 a10, f10, rawS;
-
-    a10 = (u16)(pos * 10.0f + 0.5f);
-    if (pos < 0.0f) a10 = 0;
-    printf("P=%u.%u ", (u16)(a10 / 10u), (u16)(a10 % 10u));
-
-    if (Motor_ReadReg(0x18, 4, dat) != 4)
-        printf("I=FAIL ");
-    else
-    {
-        iq = Motor_LittleToFloat(dat);
-        if (iq < 0.0f)
-            iq = -iq;
-        a10 = (u16)(iq * 10.0f + 0.5f);
-        printf("I=%u.%uA ", (u16)(a10 / 10u), (u16)(a10 % 10u));
-    }
-
-    if (Motor_ReadReg(0x24, 4, dat) != 4)
-        printf("F=FAIL ");
-    else
-    {
-        frq = Motor_LittleToFloat(dat);
-        if (frq < 0.0f)
-            frq = -frq;
-        f10 = (u16)(frq * 10.0f + 0.5f);
-        printf("F=%u.%uHz ", (u16)(f10 / 10u), (u16)(f10 % 10u));
-    }
-
-    if (Motor_ReadReg(0x00, 2, st) == 2)
-    {
-        rawS = (u16)st[0] | ((u16)st[1] << 8);
-        printf("S=%04X\r\n", (u16)rawS);
-    }
-    else
-        printf("S=FAIL\r\n");
-}
-
+/**
+ * @brief 测试：写额定功率 500W / 额定电流 4A，并读回校验
+ *        注意：RAM 写入，VFD 断电不保存
+ */
 void Test_WriteMotorRated(void)
 {
     u8  dat[2];
-    u8  wait;
+    u8  wait, i;
     u16 raw;
 
-    /* 先把驱动切到停机模式(0x02=0)，避免非停机状态拒写 */
+    /* 先切停机模式(0x02=0)，运行态会拒写参数 */
     dat[0] = 0;
     Motor_WriteReg(0x02, 1, dat);
-    delay_ms(300);
+    for (i = 0; i < 4; i++) delay_ms(250);      /* 约 1 秒 */
 
-    /* 写 370W: half-float 0x5DC8, 小端 C8 5D */
-    dat[0] = 0xC8;
-    dat[1] = 0x5D;
+    /* 写 0x6A 额定功率 = 500W（float16 0x5FD0，小端 D0 5F） */
+    dat[0] = 0xD0;
+    dat[1] = 0x5F;
     Motor_WriteReg(0x6A, 2, dat);
-    delay_ms(200);
-    Motor_WriteReg(0x6A, 2, dat);
+    for (i = 0; i < 2; i++) delay_ms(250);
+    Motor_WriteReg(0x6A, 2, dat);               /* 驱动忙时第一次可能丢，补发一次 */
 
-    /* 每秒读一次 0x6A，最多 5 次，驱动忙就多等等 */
     wait = 0;
     while (wait < 5)
     {
-        delay_ms(1000);
+        for (i = 0; i < 4; i++) delay_ms(250);  /* 每秒读一次 */
         wait++;
         if (Motor_ReadReg(0x6A, 2, dat) == 2)
         {
             raw = (u16)dat[0] | ((u16)dat[1] << 8);
-            printf("read power[%u] raw=0x%04X\r\n", (u16)wait, (u16)raw);
-            if (raw == 0x5DC8)
+            printf("power[%u] raw=0x%04X (expect 0x5FD0=500W)\r\n", (u16)wait, (u16)raw);
+            if (raw == 0x5FD0)
                 break;
         }
         else
-            printf("read power[%u] FAIL\r\n", (u16)wait);
+            printf("power[%u] FAIL\r\n", (u16)wait);
     }
 
-    /* 写 1.5A: half-float 0x3E00, 小端 00 3E */
+    /* 写 0x6E 额定电流 = 4.0A（float16 0x4400，小端 00 44） */
     dat[0] = 0x00;
-    dat[1] = 0x3E;
+    dat[1] = 0x44;
     Motor_WriteReg(0x6E, 2, dat);
-    delay_ms(200);
+    for (i = 0; i < 2; i++) delay_ms(250);
     Motor_WriteReg(0x6E, 2, dat);
 
-    /* 同样每秒读一次 0x6E，最多 5 次 */
     wait = 0;
     while (wait < 5)
     {
-        delay_ms(1000);
+        for (i = 0; i < 4; i++) delay_ms(250);
         wait++;
         if (Motor_ReadReg(0x6E, 2, dat) == 2)
         {
             raw = (u16)dat[0] | ((u16)dat[1] << 8);
-            printf("read current[%u] raw=0x%04X\r\n", (u16)wait, (u16)raw);
-            if (raw == 0x3E00)
+            printf("current[%u] raw=0x%04X (expect 0x4400=4.0A)\r\n", (u16)wait, (u16)raw);
+            if (raw == 0x4400)
                 break;
         }
         else
-            printf("read current[%u] FAIL\r\n", (u16)wait);
+            printf("current[%u] FAIL\r\n", (u16)wait);
     }
 }

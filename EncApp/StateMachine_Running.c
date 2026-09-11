@@ -29,6 +29,7 @@ static u8    g_pos_run_act;      /* 1=正在等待到位 */
 static float g_pos_target;       /* 目标角度 */
 static u8    g_pos_arrive_cnt;   /* 连续到位计数 */
 static u16   g_pos_run_tick;     /* 启动时刻 */
+static u16   g_vfd_tgt_tick;     /* VFD 目标角打印节拍 */
 
 static float g_last_pos;      /* 上一拍位置 */
 static u8    g_pos_stable_cnt;/* 连续静止计数 */
@@ -38,10 +39,50 @@ static float g_pos_slow_spd;      /* 缓行速度（带方向） */
 static float g_pos_slow_deg;      /* 缓行开始角度 */
 static u8    g_slow_switched;     /* 1=already switched to slow */
 
+/* ---- 运行中反向：先停机等稳再换向 ---- */
+static u8    g_rev_pend;     /* 1=正在等待停稳后换向 */
+static u8    g_rev_dir;      /* 1=待开门 2=待关门 */
+static u16   g_rev_tick;     /* 等待开始时刻 */
+static u8    g_rev_still;    /* 连续静止拍数 */
+static float g_rev_last;     /* 上一拍位置(负值=还没记录) */
+
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
 AppState_t Running_StartOpen(void)
 {
     float range, deg_per_cm;
+
+#if RUN_DEBUG
+    if (g_pos_run_act)
+        printf("!! 运行中再次触发开门: 旧目标=%ld.%u 已切缓行=%u\r\n",
+               (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+               (u16)g_slow_switched);
+#endif
+
+    if (g_pos_run_act)
+    {
+        if (g_rev_pend && g_rev_dir == 1)
+            return STATE_RUNNING;          /* 已经在等开门了 */
+
+        if (g_rev_pend)                    /* 又按回原方向：取消等待继续跑 */
+        {
+            g_rev_pend = 0;
+            g_pos_run_act = 0;
+        }
+        else if (g_run_mode == RUN_MODE_OPEN)
+            return STATE_RUNNING;          /* 同方向重复按：忽略，不重发全速 */
+        else
+        {
+            Motor_Stop();                  /* 反方向：先停，等门停稳再起步 */
+            g_rev_pend  = 1;
+            g_rev_dir   = 1;
+            g_rev_tick  = SysTick_GetTick();
+            g_rev_still = 0;
+            g_rev_last  = -1.0f;
+            printf("反向: 先停机等稳 旧目标=%ld.%u\r\n",
+                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10);
+            return STATE_RUNNING;
+        }
+    }
 
     if (g_run_mode != RUN_MODE_OPEN)
     {
@@ -94,6 +135,39 @@ AppState_t Running_StartOpen(void)
 AppState_t Running_StartClose(void)
 {
     float range, deg_per_cm;
+
+#if RUN_DEBUG
+    if (g_pos_run_act)
+        printf("!! 运行中再次触发关门: 旧目标=%ld.%u 已切缓行=%u\r\n",
+               (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+               (u16)g_slow_switched);
+#endif
+
+    if (g_pos_run_act)
+    {
+        if (g_rev_pend && g_rev_dir == 2)
+            return STATE_RUNNING;          /* 已经在等关门了 */
+
+        if (g_rev_pend)                    /* 又按回原方向：取消等待继续跑 */
+        {
+            g_rev_pend = 0;
+            g_pos_run_act = 0;
+        }
+        else if (g_run_mode == RUN_MODE_CLOSE)
+            return STATE_RUNNING;          /* 同方向重复按：忽略，不重发全速 */
+        else
+        {
+            Motor_Stop();                  /* 反方向：先停，等门停稳再起步 */
+            g_rev_pend  = 1;
+            g_rev_dir   = 2;
+            g_rev_tick  = SysTick_GetTick();
+            g_rev_still = 0;
+            g_rev_last  = -1.0f;
+            printf("反向: 先停机等稳 旧目标=%ld.%u\r\n",
+                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10);
+            return STATE_RUNNING;
+        }
+    }
 
     if (g_run_mode != RUN_MODE_CLOSE)
     {
@@ -185,6 +259,7 @@ AppState_t Running_OnReturn(void)
 {
     Motor_Stop();
     g_pos_run_act = 0;
+    g_rev_pend    = 0;
     if (g_run_mode != RUN_MODE_STOP)
     {
         g_run_mode = RUN_MODE_STOP;
@@ -199,6 +274,7 @@ AppState_t Running_OnReturn(void)
 AppState_t Running_OnComplete(void)
 {
     g_pos_run_act = 0;
+    g_rev_pend    = 0;
     if (g_run_mode == RUN_MODE_STOP)
         return STATE_RUNNING;
     return STATE_WORK;
@@ -207,14 +283,15 @@ AppState_t Running_OnComplete(void)
 AppState_t Running_OnCameraObstacle(void)
 {
     g_pos_run_act = 0;
+    g_rev_pend    = 0;
     Motor_Stop();
     return STATE_WORK;
 }
 
 void Running_OnPosUpdate(float raw)
 {
-    float diff, move;
-    u16 now;
+    float diff, move, vfd_pos, rem;
+    u16 now, st;
     u8  raw_up;
 
     if (!g_pos_run_act)
@@ -222,7 +299,72 @@ void Running_OnPosUpdate(float raw)
 
     now = SysTick_GetTick();
 
-    Test_ReadDiag(raw);   /* temp diag */
+    /* 每 500ms 打印一次 VFD 内部目标角，和 MCU 目标对比：卡停瞬间看这两个值是否一致 */
+#if RUN_DEBUG
+    if ((u16)(now - g_vfd_tgt_tick) >= 500)
+    {
+        g_vfd_tgt_tick = now;
+        vfd_pos = Motor_GetVfdTargetPos();
+
+        if (g_run_mode == RUN_MODE_OPEN)
+            raw_up = g_motor_rev ? 0 : 1;
+        else
+            raw_up = g_motor_rev ? 1 : 0;
+
+        rem = raw_up ? (g_pos_target - raw) : (raw - g_pos_target);
+        if (rem < 0.0f)
+            rem += 360.0f;
+
+        if (vfd_pos < 0.0f)
+            printf("VFD目标=FAIL MCU目标=%ld.%u 当前=%ld.%u 还差=%ld.%u\r\n",
+                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+                   (long)raw, (u16)(raw * 10.0f) % 10,
+                   (long)rem, (u16)(rem * 10.0f) % 10);
+        else if (Motor_GetRunStatus(&st))
+            printf("VFD目标=%ld.%u MCU目标=%ld.%u 当前=%ld.%u 还差=%ld.%u S=%04X\r\n",
+                   (long)vfd_pos, (u16)(vfd_pos * 10.0f) % 10,
+                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+                   (long)raw, (u16)(raw * 10.0f) % 10,
+                   (long)rem, (u16)(rem * 10.0f) % 10,
+                   (u16)st);
+        else
+            printf("VFD目标=%ld.%u MCU目标=%ld.%u 当前=%ld.%u 还差=%ld.%u S=FAIL\r\n",
+                   (long)vfd_pos, (u16)(vfd_pos * 10.0f) % 10,
+                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
+                   (long)raw, (u16)(raw * 10.0f) % 10,
+                   (long)rem, (u16)(rem * 10.0f) % 10);
+    }
+#endif
+
+    /* 换向等待：停机后等门停稳，再按新方向起步 */
+    if (g_rev_pend)
+    {
+        if (g_rev_last < 0.0f)
+        {
+            g_rev_last = raw;              /* 停机后第一拍只记录位置 */
+        }
+        else
+        {
+            float d = raw - g_rev_last;
+            g_rev_last = raw;
+            if (d < 0.0f) d = -d;
+            if (d <= 0.05f)  g_rev_still++;
+            else             g_rev_still = 0;
+        }
+
+        if (g_rev_still >= 2 || (u16)(now - g_rev_tick) >= 800)
+        {
+            u8 dir = g_rev_dir;
+            printf("反向起步 停稳拍=%u 用时=%ums 当前=%ld.%u\r\n",
+                   (u16)g_rev_still, (u16)(now - g_rev_tick),
+                   (long)raw, (u16)(raw * 10.0f) % 10);
+            g_rev_pend    = 0;
+            g_pos_run_act = 0;             /* 允许重新起步 */
+            if (dir == 1) Running_StartOpen();
+            else          Running_StartClose();
+        }
+        return;
+    }
 
     if ((u16)(now - g_pos_run_tick) >= RUN_POS_TIMEOUT_MS)
     {

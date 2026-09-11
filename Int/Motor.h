@@ -49,6 +49,7 @@ void Motor_StopAt(float target_deg);
 u8   Motor_GetDeviceAddr(u8 *addr);   /* 上电读设备地址，1=成功 */
 u8   Motor_RunToPos(float speed_hz, float pos_deg);//电机位置模式:按照指定速度运行到指定位置
 u8   Motor_GetPosition(float *pos);//获取角度:阻塞
+float Motor_GetVfdTargetPos(void);/*读VFD内部目标角度(0x10)，失败返回-1*/
 u8   Motor_AsyncReadPos(void);//启动读角度(异步不阻塞循环)
 u8   Motor_AsyncBusy(void);//检查是否正在异步读
 u8   Motor_AsyncPollPos(float *pos);//主循环调用,异步读实现函数
@@ -60,6 +61,5 @@ void Motor_StopFreq(void);/*频率模式停止函数*/
 u8   Motor_GetRunStatus(u16 *status);/*获取限位开关开关状态 限位开关位为0则表示按下*/
 
 void Test_DumpVfdCfg(void);
-void Test_ReadDiag(float pos);       /* temp diag: Pos/Iq/Freq/Status */
 void Test_WriteMotorRated(void);
 #endif

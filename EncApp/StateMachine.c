@@ -157,6 +157,12 @@ void SM_Run(void)
             return;
         }
     }
+
+    /* 转换表里没有这条事件：被丢掉（调试用） */
+    if (event != EVENT_KEY_UP_PRESS && event != EVENT_KEY_DOWN_PRESS &&
+        event != EVENT_KEY_UP_RELEASE && event != EVENT_KEY_DOWN_RELEASE &&
+        event != EVENT_KEY_UP_LONG && event != EVENT_KEY_DOWN_LONG)
+        printf("事件 %s 在 %s 态无处理\r\n", SM_EventName(event), SM_StateName(g_cur_state));
 }
 
 void SM_Refresh_100ms(void)//100ms 心跳：Work/Running 态发起一次异步读（不阻塞主循环

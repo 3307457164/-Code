@@ -76,7 +76,7 @@ void main()
         printf("addr=%02bX\r\n", dev_addr);
     else
         printf("addr=FAIL\r\n");
-		Test_DumpVfdCfg();
+		//Test_DumpVfdCfg();
 		Test_WriteMotorRated();
     while (1)
     {
@@ -91,8 +91,10 @@ void main()
                 AppEvent_t evt = MapKeyToEvent(key_event);
                 if (evt != EVENT_NONE)
                 {
-                    EnQueue(&event_queue,evt);
+                    if (EnQueue(&event_queue,evt) == 0)
+                        printf("事件队列满 丢失事件%u\r\n", (u16)evt);
                 }
+
             }
         }
         Logic_Run();

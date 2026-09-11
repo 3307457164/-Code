@@ -10,6 +10,8 @@
 #include "OLED.h"
 #include "Param.h"
 #include "Motor.h"
+#include "SysTick.h"
+#include <stdio.h>
 
 /* ---- 角度不在限位内的警告显示 ---- */
 #define WORK_WARN_TICKS 625    /* 警告停留约 5s（625 x 8ms） */
@@ -18,6 +20,7 @@
 
 static float g_work_cur_angle; /* Work 态最近一次读到的电机角度 */
 static u8    g_work_cur_valid; /* 1=当前角度缓存有效 */
+static u16   g_work_cur_tick;  /* 最近一次成功读到角度的时刻(ms)，判断缓存是否陈旧 */
 static u8    g_work_warn_show; /* 1=正在显示角度警告 */
 static u16   g_work_warn_tick; /* 警告显示计数 */
 
@@ -90,8 +93,12 @@ static u8 Work_CanMove(void)
     if (!g_work_cur_valid)
     {
         if (!Motor_GetPosition(&g_work_cur_angle))
+        {
+            printf("限位判定: 读角度失败 -> 禁止\r\n");
             return 0;
+        }
         g_work_cur_valid = 1;//读取成功置位1
+        g_work_cur_tick  = SysTick_GetTick();
     }
     return Work_AngleInRange(g_work_cur_angle);
 }
@@ -146,6 +153,7 @@ void Work_ShowAngle(float ang)
 
     g_work_cur_angle = ang;   /* 内部仍用物理角度判断限位范围 */
     g_work_cur_valid = 1;
+    g_work_cur_tick  = SysTick_GetTick();
 
     if (g_work_warn_show)
         return;
@@ -192,10 +200,22 @@ AppState_t Work_OnReturn(void)
 /* ---- 上键：角度不在限位内时禁止开门并显示警告 ---- */
 AppState_t Work_OnKeyUp(void)
 {
+    u8 can, cal;
+
     if (g_work_warn_show)
         return STATE_WORK;
 
-    if (!Param_LimCalibrated() || !Work_CanMove())   /* 未标定限位也禁止启动 */
+    cal = Param_LimCalibrated();
+    can = cal ? Work_CanMove() : 0;
+    printf("上键: 标定=%u 当前=%ld.%u 上=%ld.%u 下=%ld.%u 缓存龄=%ums -> %s\r\n",
+           (u16)cal,
+           (long)g_work_cur_angle, (u16)(g_work_cur_angle * 10.0f) % 10,
+           (long)g_lim_up, (u16)(g_lim_up * 10.0f) % 10,
+           (long)g_lim_dn, (u16)(g_lim_dn * 10.0f) % 10,
+           (u16)(SysTick_GetTick() - g_work_cur_tick),
+           can ? "允许" : "禁止");
+
+    if (!can)   /* 未标定限位也禁止启动 */
     {
         g_work_warn_show = 1;
         g_work_warn_tick = 0;
@@ -208,10 +228,22 @@ AppState_t Work_OnKeyUp(void)
 /* ---- 下键：角度不在限位内时禁止关门并显示警告 ---- */
 AppState_t Work_OnKeyDown(void)
 {
+    u8 can, cal;
+
     if (g_work_warn_show)
         return STATE_WORK;
 
-    if (!Param_LimCalibrated() || !Work_CanMove())   /* 未标定限位也禁止启动 */
+    cal = Param_LimCalibrated();
+    can = cal ? Work_CanMove() : 0;
+    printf("下键: 标定=%u 当前=%ld.%u 上=%ld.%u 下=%ld.%u 缓存龄=%ums -> %s\r\n",
+           (u16)cal,
+           (long)g_work_cur_angle, (u16)(g_work_cur_angle * 10.0f) % 10,
+           (long)g_lim_up, (u16)(g_lim_up * 10.0f) % 10,
+           (long)g_lim_dn, (u16)(g_lim_dn * 10.0f) % 10,
+           (u16)(SysTick_GetTick() - g_work_cur_tick),
+           can ? "允许" : "禁止");
+
+    if (!can)   /* 未标定限位也禁止启动 */
     {
         g_work_warn_show = 1;
         g_work_warn_tick = 0;
