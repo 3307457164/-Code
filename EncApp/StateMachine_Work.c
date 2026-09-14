@@ -328,3 +328,24 @@ void OLED_BootAnimation(void)
     OLED_Clear();
     OLED_Update();
 }
+
+	/**
+ * @brief 全屏居中展示公司 Logo，停留 3 秒后清屏
+ * @note  阻塞函数：期间不扫按键、不读电机角度、不刷新遥控，
+ *        只在开机或确定空闲的时机调用
+ */
+void OLED_ShowLogo(void)
+{
+    u8 i;
+
+    OLED_Clear();
+    OLED_ShowImage(33, 0, 61, 64, logoData);
+    OLED_Update();
+
+    for (i = 0; i < 12; i++)      /* 12 x 250ms = 3 秒 */
+        delay_ms(250);
+
+    OLED_Clear();
+    OLED_Update();
+
+}

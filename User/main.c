@@ -61,6 +61,7 @@ void main()
     Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
     Debug_Init();
     OLED_Init();
+		OLED_ShowLogo();
     Wl531_Init();
     Wtn6170_Init();
     Key_Init();

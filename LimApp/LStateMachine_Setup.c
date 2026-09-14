@@ -20,7 +20,7 @@ extern u8 g_lang_cn;
 
 #define LSETUP_HEIGHT_MIN   50
 #define LSETUP_HEIGHT_MAX   999
-#define LSETUP_SPEED_MAX_INDEX 9
+#define LSETUP_SPEED_MAX_INDEX 8
 
 typedef struct {
     const char *name_cn;
@@ -59,7 +59,7 @@ static u16 g_pend_limit_slow_up_cm;
 static u16 g_pend_limit_slow_dn_cm;
 
 /* ---- ËÙ¶È¹öÂÖ×´Ì¬ ---- */
-static const u8 code g_tbl_speed[] = {10,20,30,40,50,60,70,80,90,100};
+static const u8 code g_tbl_speed[] = {20,30,40,50,60,70,80,90,100};
 static const u8 code *g_edit_tbl;
 static u8   g_edit_tbl_max;
 static u8   g_edit_unit;

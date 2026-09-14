@@ -16,4 +16,5 @@ AppState_t Work_OnPwdOk(void);
 AppState_t Work_OnConfirmLong(void);
 
 void OLED_BootAnimation(void);//¿ª»ú¶¯»­
+void OLED_ShowLogo(void);
 #endif

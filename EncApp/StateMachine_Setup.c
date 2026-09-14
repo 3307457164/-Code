@@ -107,9 +107,9 @@ static u8 g_frame_tg  = FRAME_LEFT;    /* 框目标 X */
 static u8 g_frame_act = 0;             /* 滑动动画中 */
 static u8 g_frame_oldx = FRAME_LEFT;    /* 上一帧框位置（局部擦除用） */
 /* ---- 滚轮编辑状态（速度 Hz / 距离 cm 共用同一套滚轮 UI） ---- */
-static const u8 code g_tbl_speed[] = {10,20,30,40,50,60,70,80,90,100};                /* 速度 (Hz) */
+static const u8 code g_tbl_speed[] = {20,30,40,50,60,70,80,90,100};                /* 速度 (Hz) */
 static const u8 code g_tbl_dist[]  = {5,10,15,20,25,30,35,40,45,50,60,70,80,90,100}; /* 缓行距离 (cm) */
-#define SPD_MAX_INDEX   9
+#define SPD_MAX_INDEX   8
 #define DIST_MAX_INDEX  14
 static const u8 code *g_edit_tbl;   /* 当前滚轮表（显式 code 指针，进入编辑时重赋） */
 static u8   g_edit_tbl_max;    /* 当前表末索引 */
