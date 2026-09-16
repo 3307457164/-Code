@@ -52,6 +52,74 @@ static u32 LRunning_PredTotalMs(void)
 }
 
 /**
+ * @brief 计算固定 1 秒减速产生的门位移
+ * @param total_ms 该方向整程标定时间(ms)
+ * @param cal_freq 该方向整程标定频率(Hz)
+ * @param slow_spd 该方向缓行频率(Hz)
+ * @return 减速位移(cm)，已包含 20% 安全余量
+ */
+static u16 LRunning_CalcRampCm(u32 total_ms, u8 cal_freq, u8 slow_spd)
+{
+    u32 num;
+    u32 den;
+    u32 ramp;
+
+    if (g_limit_door_height_cm == 0 || total_ms == 0 || cal_freq == 0)
+        return 0;
+    if (g_limit_run_spd == 0 || slow_spd == 0 || slow_spd >= g_limit_run_spd)
+        return 0;
+
+    /* D = H * (Frun + Fslow) * 1000 / (2 * Tcal_ms * Fcal) */
+    num = (u32)g_limit_door_height_cm *
+          ((u32)g_limit_run_spd + (u32)slow_spd) * 1000u;
+    den = 2u * total_ms * (u32)cal_freq;
+    if (den == 0)
+        return 0;
+
+    ramp = num / den;
+    ramp = (ramp * 12u) / 10u;  /* 额外预留 20% */
+    if (ramp > 65535u)
+        ramp = 65535u;
+    return (u16)ramp;
+}
+
+/**
+ * @brief 计算本次运行的实际缓行切换比例
+ * @note 用户设置的是稳定缓行距离，此处额外计入固定 1 秒减速位移
+ */
+static u16 LRunning_CalcSlowRatio(void)
+{
+    u16 height;
+    u16 slow_cm;
+    u16 ramp_cm;
+    u32 switch_cm;
+
+    height = g_limit_door_height_cm;
+    if (height == 0)
+        return 0;
+
+    if (g_run_mode == LSM_RUN_OPEN)
+    {
+        slow_cm = g_limit_slow_up_cm;
+        ramp_cm = LRunning_CalcRampCm(g_limit_slow_up_total_ms,
+                                      g_limit_slow_up_freq,
+                                      g_limit_slow_up_spd);
+    }
+    else
+    {
+        slow_cm = g_limit_slow_dn_cm;
+        ramp_cm = LRunning_CalcRampCm(g_limit_slow_dn_total_ms,
+                                      g_limit_slow_dn_freq,
+                                      g_limit_slow_dn_spd);
+    }
+
+    switch_cm = (u32)slow_cm + (u32)ramp_cm;
+    if (switch_cm >= (u32)height)
+        return 0;
+
+    return (u16)(1000u - switch_cm * 1000u / (u32)height);
+}
+/**
  * @brief 按记忆比例换算本次运行的缓行切换时间
  * @return 缓行时间点(ms)，0 表示数据异常/未记忆，整程全速
  */
@@ -60,11 +128,7 @@ static u32 LRunning_CalcSlowMs(void)
     u16 ratio;
     u32 pred_total;
 
-    if (g_run_mode == LSM_RUN_OPEN)
-        ratio = g_limit_slow_up_ratio;
-    else
-        ratio = g_limit_slow_dn_ratio;
-
+    ratio = LRunning_CalcSlowRatio();
     pred_total = LRunning_PredTotalMs();
     if (pred_total == 0 || ratio == 0)
         return 0;
@@ -93,16 +157,11 @@ static u32 LRunning_CalcTimeoutMs(void)
     if (pred_full >= 4294967u)   /* 防乘比例溢出 u32 */
         return 180000u;
 
+    ratio = LRunning_CalcSlowRatio();
     if (g_run_mode == LSM_RUN_OPEN)
-    {
-        ratio    = g_limit_slow_up_ratio;
         slow_spd = g_limit_slow_up_spd;
-    }
     else
-    {
-        ratio    = g_limit_slow_dn_ratio;
         slow_spd = g_limit_slow_dn_spd;
-    }
 
     /* 没有缓行段：按全速预估 x 1.5 */
     if (ratio == 0 || slow_spd == 0)
@@ -177,8 +236,12 @@ LSM_State_t LRunning_StartOpen(void)
     g_slow_ms        = LRunning_CalcSlowMs();
     g_run_timeout_ms = LRunning_CalcTimeoutMs();
     g_disp_spd       = g_limit_run_spd;
-    printf("运行 开门 速度=%uHz 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
-           (u16)g_limit_run_spd, RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms));
+    printf("运行 开门 速度=%uHz 稳定缓行=%ucm 减速补偿=%ucm 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
+           (u16)g_limit_run_spd, g_limit_slow_up_cm,
+           LRunning_CalcRampCm(g_limit_slow_up_total_ms,
+                               g_limit_slow_up_freq,
+                               g_limit_slow_up_spd),
+           RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms));
     return LSM_STATE_RUNNING;
 }
 
@@ -197,8 +260,12 @@ LSM_State_t LRunning_StartClose(void)
     g_slow_ms        = LRunning_CalcSlowMs();
     g_run_timeout_ms = LRunning_CalcTimeoutMs();
     g_disp_spd       = g_limit_run_spd;
-    printf("运行 关门 速度=%uHz 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
-           (u16)g_limit_run_spd, RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms));
+    printf("运行 关门 速度=%uHz 稳定缓行=%ucm 减速补偿=%ucm 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
+           (u16)g_limit_run_spd, g_limit_slow_dn_cm,
+           LRunning_CalcRampCm(g_limit_slow_dn_total_ms,
+                               g_limit_slow_dn_freq,
+                               g_limit_slow_dn_spd),
+           RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms));
     return LSM_STATE_RUNNING;
 }
 
