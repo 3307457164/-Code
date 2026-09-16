@@ -78,7 +78,7 @@ void main()
     else
         printf("addr=FAIL\r\n");
 		//Test_DumpVfdCfg();
-		Test_WriteMotorRated();
+		//Test_WriteMotorRated();
     while (1)
     {
         //公共任务继续放主循环扫 各个模式自己的任务放在各自自己的函数里面跑

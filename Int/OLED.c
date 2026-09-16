@@ -32,15 +32,6 @@ static void OLED_WriteDataBuf(u8 *dat, u8 len)
 }
 
 /**
- * @brief 通过硬件 I2C 写入单个数据字节
- * @param dat 数据字节
- */
-static void OLED_WriteData(u8 dat)
-{
-    I2C_WriteNbyte(0x78, 0x40, &dat, 1);
-}
-
-/**
  * @brief 设置 SH1106 的页地址和列地址
  * @param page 页号（0~7）
  * @param col  列号（0~127）
@@ -132,13 +123,11 @@ void OLED_Init(void)
  */
 void OLED_Update(void)
 {
-    u8 page, col;
+    u8 page;
 
     for (page = 0; page < 8; page++) {
         OLED_SetPos(page, 0);
-        for (col = 0; col < 128; col++) {
-            OLED_WriteData(OLED_Buf[page][col]);
-        }
+        OLED_WriteDataBuf(&OLED_Buf[page][0], 128);
     }
 }
 
@@ -380,10 +369,16 @@ void OLED_ShowChar(u8 x, u8 y, char ch, u8 size)
     u8 temp;
 
     if (size == OLED_6X8) {
-        if (ch < ' ' || ch > '~') ch = ' ';
+        u8 idx;
         OLED_ClearArea(x, y, 6, 8);   /* 先清格再画，防旧字残留重叠 */
+        if (ch == '%')
+            idx = 1;
+        else if (ch >= '0' && ch <= '9')
+            idx = (u8)(ch - '0' + 2);
+        else
+            idx = 0;
         for (i = 0; i < 6; i++) {
-            temp = OLED_F6x8[ch - ' '][i];
+            temp = OLED_F6x8[idx][i];
             for (j = 0; j < 8; j++) {
                 if (temp & (1 << j)) {
                     OLED_DrawPoint(x + i, y + j);
