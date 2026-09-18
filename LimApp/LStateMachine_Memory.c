@@ -1,4 +1,5 @@
 #include "LStateMachine_Memory.h"
+#include "Debug.h"
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Running.h"
 #include "OLED.h"
@@ -11,7 +12,6 @@ extern u8 g_lang_cn;
 
 #define LMEM_TIMEOUT_MS  180000u   /* 标定运行超时：实际转动 180 秒强制停 */
 #define LMEM_MIN_CAL_MS  2000u     /* 最短有效标定时间：太短说明没走完全程 */
-#define LMEM_DEBUG 1               /* 1=打印标定按键/启动调试 0=关 */
 
 static u8  g_mem_dir;         /* 当前运行方向 */
 static u8  g_mem_moving;      /* 1=电机运行中 */
@@ -171,8 +171,8 @@ static void LMemory_Start(u8 dir)
         Motor_RunFreq(-(float)g_limit_cal_spd);
 
     g_mem_last_tick = SysTick_GetTick();   /* 电机命令发完后开始计时 */
-#if LMEM_DEBUG
-    printf("CAL GO dir=%u spd=%u\r\n", (u16)dir, (u16)g_limit_cal_spd);
+#if APP_LOG_ENABLE
+    APP_LOG(printf("CAL GO dir=%u spd=%u\r\n", (u16)dir, (u16)g_limit_cal_spd));
 #endif
     LMemory_DrawRunning();
 }
@@ -182,8 +182,8 @@ static void LMemory_Start(u8 dir)
  */
 LSM_State_t LMemory_OnKeyUp(void)
 {
-#if LMEM_DEBUG
-    printf("CAL UP\r\n");
+#if APP_LOG_ENABLE
+    APP_LOG(printf("CAL UP\r\n"));
 #endif
     LMemory_Start(LSM_RUN_OPEN);
     return LSM_STATE_MEMORY;
@@ -194,8 +194,8 @@ LSM_State_t LMemory_OnKeyUp(void)
  */
 LSM_State_t LMemory_OnKeyDown(void)
 {
-#if LMEM_DEBUG
-    printf("CAL DN\r\n");
+#if APP_LOG_ENABLE
+    APP_LOG(printf("CAL DN\r\n"));
 #endif
     LMemory_Start(LSM_RUN_CLOSE);
     return LSM_STATE_MEMORY;

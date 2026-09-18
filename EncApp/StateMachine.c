@@ -1,4 +1,5 @@
 #include "StateMachine.h"
+#include "Debug.h"
 #include "StateMachine_Work.h"
 #include "StateMachine_Setup.h"
 #include "StateMachine_Running.h"
@@ -146,9 +147,9 @@ void SM_Run(void)
         if (g_trans_table[i].cur_state == g_cur_state && g_trans_table[i].event == event)
         {
             AppState_t new_state = g_trans_table[i].action();//C隐式写法 等价于new_state = (*(g_trans_table[i].action))();   /* 显式版 */
-            printf("状态 %s -> %s (事件:%s)\r\n",
+            APP_LOG(printf("状态 %s -> %s (事件:%s)\r\n",
                SM_StateName(g_cur_state), SM_StateName(new_state),
-               SM_EventName(event));
+               SM_EventName(event)));
             if (new_state != g_cur_state)//状态改变
             {
                 g_cur_state = new_state;
@@ -162,7 +163,7 @@ void SM_Run(void)
     if (event != EVENT_KEY_UP_PRESS && event != EVENT_KEY_DOWN_PRESS &&
         event != EVENT_KEY_UP_RELEASE && event != EVENT_KEY_DOWN_RELEASE &&
         event != EVENT_KEY_UP_LONG && event != EVENT_KEY_DOWN_LONG)
-        printf("事件 %s 在 %s 态无处理\r\n", SM_EventName(event), SM_StateName(g_cur_state));
+        APP_LOG(printf("事件 %s 在 %s 态无处理\r\n", SM_EventName(event), SM_StateName(g_cur_state)));
 }
 
 void SM_Refresh_100ms(void)//100ms 心跳：Work/Running 态发起一次异步读（不阻塞主循环

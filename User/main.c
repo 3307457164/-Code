@@ -46,7 +46,7 @@ static void CameraObstacle(void)//相机拍到障碍物回调函数(触发障碍物事件入队 状态
     return;
     if (SM_GetState() == STATE_RUNNING)
     {
-        printf("摄像头障碍\r\n");
+        APP_LOG(printf("摄像头障碍\r\n"));
         EnQueue(&event_queue, EVENT_CAMERA_OBSTACLE);
     }
 }
@@ -71,12 +71,12 @@ void main()
     EA = 1;
     ModeSelect_Start();
     Logic_Init();            
-    printf("Init Succes\r\n");
+    APP_LOG(printf("Init Succes\r\n"));
         /* 读设备地址 */
     if (Motor_GetDeviceAddr(&dev_addr))
-        printf("addr=%02bX\r\n", dev_addr);
+        APP_LOG(printf("addr=%02bX\r\n", dev_addr));
     else
-        printf("addr=FAIL\r\n");
+        APP_LOG(printf("addr=FAIL\r\n"));
 		//Test_DumpVfdCfg();
 		//Test_WriteMotorRated();
     while (1)
@@ -93,7 +93,7 @@ void main()
                 if (evt != EVENT_NONE)
                 {
                     if (EnQueue(&event_queue,evt) == 0)
-                        printf("事件队列满 丢失事件%u\r\n", (u16)evt);
+                        APP_LOG(printf("事件队列满 丢失事件%u\r\n", (u16)evt));
                 }
 
             }

@@ -9,6 +9,7 @@
  */
 
 #include "Wl531.h"
+#include "Debug.h"
 #include "Key.h"
 #include "RcPair.h"
 #include <stdio.h>
@@ -18,7 +19,6 @@
 #define RC_SHORT_US     100000    /* 短按判定：无新帧 100ms 出 SHORT（导航/滚轮快速响应；按住断流连发也走这里，确认键除外） */
 #define RC_LEARN_DEDUP_US 150000  /* 学习模式按住去重 150ms（7d9ffdb 配对调试成功的参数）：若用 RC_RELEASE_US(400ms) 会把按住重复帧全滤掉，长按累计永远到不了 3s */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
-#define RC_DEBUG 0   /* 1=打印虚拟键事件流(RC P/S/R/L/F) 0=关 */
 #define RC_REPEAT_START_US   380000   /* 上下键按住 380ms 后开始重复 */
 #define RC_REPEAT_INTERVAL_US 80000    /* 每 80ms 重复一次 */
 
@@ -248,10 +248,10 @@ void Wl531_SetLearnMode(u8 on)
 }
 
 /* 调试打印：ev=P/S/R/L/F（按下/短按/松开/长按/有效帧），v=毫秒（S/R 为无帧间隔） */
-#if RC_DEBUG
+#if APP_LOG_ENABLE
 static void RcDbg(char ev, u8 key, u16 v)
 {
-    printf("遥控%c 键%u 值%u\r\n", ev, (u16)key, v);
+    APP_LOG(printf("遥控%c 键%u 值%u\r\n", ev, (u16)key, v));
 }
 #else
 #define RcDbg(ev, key, v)

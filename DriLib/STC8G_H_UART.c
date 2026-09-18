@@ -11,8 +11,8 @@
 /*---------------------------------------------------------------------*/
 
 #include "STC8G_H_UART.h"
+#include "Debug.h"
 
-extern u8 g_uart_tx_en;   /* 串口输出总开关（Debug.c 定义） */
 
 //========================================================================
 //                               本地变量声明
@@ -382,9 +382,6 @@ void PrintString(u8 UARTx, u8 *puts)
 //}
 char putchar(char c)
 {
-    if (!g_uart_tx_en)
-        return c;   // 总开关关闭：printf 全部静音
-
     while (!TI);   // 等待发送完成（或发送缓冲空）
     TI = 0;        // 清除标志
     SBUF = c;      // 写入新数据

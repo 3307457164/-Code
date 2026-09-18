@@ -1,4 +1,5 @@
 #include "LStateMachine.h"
+#include "Debug.h"
 #include "LStateMachine_Work.h"
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Learn.h"
@@ -123,9 +124,9 @@ void LSM_Run(void)
         {
             LSM_State_t new_state = g_lsm_trans[i].action();
 
-            printf("限位状态 %s -> %s (事件:%s)\r\n",
+            APP_LOG(printf("限位状态 %s -> %s (事件:%s)\r\n",
                    LSM_StateName(g_state), LSM_StateName(new_state),
-                   LSM_EventName(event));
+                   LSM_EventName(event)));
             if (new_state != g_state)
             {
                 g_state = new_state;

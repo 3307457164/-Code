@@ -8,6 +8,7 @@
  */
 
 #include "Motor.h"
+#include "Debug.h"
 #include "STC8G_H_Delay.h"
 #include "SysTick.h"
 #include <stdio.h>
@@ -27,7 +28,7 @@ static void Motor_CommResult(u8 ok)
         if (++g_comm_fail_cnt >= COMM_FAIL_PRINT_CNT)
         {
             g_comm_fail_cnt = 0;
-            printf("通信失败 连续%u次\r\n", (u16)COMM_FAIL_PRINT_CNT);
+            APP_LOG(printf("通信失败 连续%u次\r\n", (u16)COMM_FAIL_PRINT_CNT));
         }
     }
     else
@@ -185,10 +186,10 @@ static u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
 
         dbg_s10 = (u16)((dbg_spd < 0.0f ? -dbg_spd : dbg_spd) * 10.0f + 0.5f);
         dbg_p10 = (u16)((dbg_pos < 0.0f ? -dbg_pos : dbg_pos) * 10.0f + 0.5f);
-        printf("写目标 速度=%s%u.%u 位置=%u.%u\r\n",
+        APP_LOG(printf("写目标 速度=%s%u.%u 位置=%u.%u\r\n",
                (dbg_spd < 0.0f) ? "-" : "",
                (u16)(dbg_s10 / 10u), (u16)(dbg_s10 % 10u),
-               (u16)(dbg_p10 / 10u), (u16)(dbg_p10 % 10u));
+               (u16)(dbg_p10 / 10u), (u16)(dbg_p10 % 10u)));
     }
 
     frame[0] = VFD_ADDR_WRITE;
@@ -544,7 +545,7 @@ u8 Motor_AsyncPollPos(float *pos)
         {
             g_dbg_posfail++;
             if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
-                printf("读位置失败:残帧 收%u字节 第%u次\r\n", (u16)COM2.RX_Cnt, (u16)g_dbg_posfail);
+                APP_LOG(printf("读位置失败:残帧 收%u字节 第%u次\r\n", (u16)COM2.RX_Cnt, (u16)g_dbg_posfail));
             g_pos_act = 0;
             COM2.RX_Cnt = 0;
         }
@@ -552,7 +553,7 @@ u8 Motor_AsyncPollPos(float *pos)
         {
             g_dbg_posfail++;
             if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
-                printf("读位置失败:无应答 第%u次\r\n", (u16)g_dbg_posfail);
+                APP_LOG(printf("读位置失败:无应答 第%u次\r\n", (u16)g_dbg_posfail));
             g_pos_act = 0;
             COM2.RX_Cnt = 0;
         }
@@ -566,8 +567,8 @@ u8 Motor_AsyncPollPos(float *pos)
     {
         g_dbg_posfail++;
         if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
-            printf("读位置失败:校验错 rlen=%u 收%u字节 第%u次\r\n",
-                   (u16)rlen, (u16)COM2.RX_Cnt, (u16)g_dbg_posfail);
+            APP_LOG(printf("读位置失败:校验错 rlen=%u 收%u字节 第%u次\r\n",
+                   (u16)rlen, (u16)COM2.RX_Cnt, (u16)g_dbg_posfail));
         g_pos_act = 0;
         COM2.RX_Cnt = 0;
         return 0;
@@ -690,15 +691,15 @@ void Test_DumpVfdCfg(void)
         if (Motor_ReadReg(addrs[i], lens[i], dat) == lens[i])
         {
             if (lens[i] == 1)
-                printf("R%02X=0x%02X\r\n", (u16)addrs[i], (u16)dat[0]);
+                APP_LOG(printf("R%02X=0x%02X\r\n", (u16)addrs[i], (u16)dat[0]));
             else
             {
                 raw = (u16)dat[0] | ((u16)dat[1] << 8);
-                printf("R%02X=0x%04X\r\n", (u16)addrs[i], (u16)raw);
+                APP_LOG(printf("R%02X=0x%04X\r\n", (u16)addrs[i], (u16)raw));
             }
         }
         else
-            printf("R%02X=FAIL\r\n", (u16)addrs[i]);
+            APP_LOG(printf("R%02X=FAIL\r\n", (u16)addrs[i]));
     }
 }
 
@@ -732,12 +733,12 @@ void Test_WriteMotorRated(void)
         if (Motor_ReadReg(0x6A, 2, dat) == 2)
         {
             raw = (u16)dat[0] | ((u16)dat[1] << 8);
-            printf("power[%u] raw=0x%04X (expect 0x5FD0=500W)\r\n", (u16)wait, (u16)raw);
+            APP_LOG(printf("power[%u] raw=0x%04X (expect 0x5FD0=500W)\r\n", (u16)wait, (u16)raw));
             if (raw == 0x5FD0)
                 break;
         }
         else
-            printf("power[%u] FAIL\r\n", (u16)wait);
+            APP_LOG(printf("power[%u] FAIL\r\n", (u16)wait));
     }
 
     /* 写 0x6E 额定电流 = 4.0A（float16 0x4400，小端 00 44） */
@@ -755,11 +756,11 @@ void Test_WriteMotorRated(void)
         if (Motor_ReadReg(0x6E, 2, dat) == 2)
         {
             raw = (u16)dat[0] | ((u16)dat[1] << 8);
-            printf("current[%u] raw=0x%04X (expect 0x4400=4.0A)\r\n", (u16)wait, (u16)raw);
+            APP_LOG(printf("current[%u] raw=0x%04X (expect 0x4400=4.0A)\r\n", (u16)wait, (u16)raw));
             if (raw == 0x4400)
                 break;
         }
         else
-            printf("current[%u] FAIL\r\n", (u16)wait);
+            APP_LOG(printf("current[%u] FAIL\r\n", (u16)wait));
     }
 }

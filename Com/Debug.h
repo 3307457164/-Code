@@ -11,7 +11,17 @@
 #include "STC8G_H_NVIC.h"
 #include "STC8G_H_Delay.h"
 
-extern u8 g_uart_tx_en;   /* 串口调试输出总开关 */
+/* APP log master switch: 1=keep all APP_LOG output, 0=remove at compile time */
+#ifndef APP_LOG_ENABLE 
+#define APP_LOG_ENABLE 1
+#endif
+
+#if APP_LOG_ENABLE
+#define APP_LOG(x) x
+#else
+#define APP_LOG(x)
+#endif
+
 
 /**
  * @brief 初始化调试串口（UART1, P30/P31, 115200, 8N1）

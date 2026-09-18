@@ -1,4 +1,5 @@
 #include "LStateMachine_Running.h"
+#include "Debug.h"
 #include "OLED.h"
 #include "Motor.h"
 #include "Param.h"
@@ -236,12 +237,12 @@ LSM_State_t LRunning_StartOpen(void)
     g_slow_ms        = LRunning_CalcSlowMs();
     g_run_timeout_ms = LRunning_CalcTimeoutMs();
     g_disp_spd       = g_limit_run_spd;
-    printf("运行 开门 速度=%uHz 稳定缓行=%ucm 减速补偿=%ucm 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
+    APP_LOG(printf("运行 开门 速度=%uHz 稳定缓行=%ucm 减速补偿=%ucm 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
            (u16)g_limit_run_spd, g_limit_slow_up_cm,
            LRunning_CalcRampCm(g_limit_slow_up_total_ms,
                                g_limit_slow_up_freq,
                                g_limit_slow_up_spd),
-           RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms));
+           RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms)));
     return LSM_STATE_RUNNING;
 }
 
@@ -260,12 +261,12 @@ LSM_State_t LRunning_StartClose(void)
     g_slow_ms        = LRunning_CalcSlowMs();
     g_run_timeout_ms = LRunning_CalcTimeoutMs();
     g_disp_spd       = g_limit_run_spd;
-    printf("运行 关门 速度=%uHz 稳定缓行=%ucm 减速补偿=%ucm 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
+    APP_LOG(printf("运行 关门 速度=%uHz 稳定缓行=%ucm 减速补偿=%ucm 预估=%ld.%u秒 超时=%ld.%u秒\r\n",
            (u16)g_limit_run_spd, g_limit_slow_dn_cm,
            LRunning_CalcRampCm(g_limit_slow_dn_total_ms,
                                g_limit_slow_dn_freq,
                                g_limit_slow_dn_spd),
-           RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms));
+           RUN_SECS(LRunning_PredTotalMs()), RUN_SECS(g_run_timeout_ms)));
     return LSM_STATE_RUNNING;
 }
 
@@ -380,15 +381,15 @@ void LRunning_Tick(void)
         {
             Motor_RunFreq((float)g_limit_slow_up_spd);
             g_disp_spd = g_limit_slow_up_spd;
-            printf("运行 切缓行 已运行=%ld.%u秒 慢速=%uHz\r\n",
-                   RUN_SECS(g_run_elapsed_ms), (u16)g_limit_slow_up_spd);
+            APP_LOG(printf("运行 切缓行 已运行=%ld.%u秒 慢速=%uHz\r\n",
+                   RUN_SECS(g_run_elapsed_ms), (u16)g_limit_slow_up_spd));
         }
         else
         {
             Motor_RunFreq(-(float)g_limit_slow_dn_spd);
             g_disp_spd = g_limit_slow_dn_spd;
-            printf("运行 切缓行 已运行=%ld.%u秒 慢速=%uHz\r\n",
-                   RUN_SECS(g_run_elapsed_ms), (u16)g_limit_slow_dn_spd);
+            APP_LOG(printf("运行 切缓行 已运行=%ld.%u秒 慢速=%uHz\r\n",
+                   RUN_SECS(g_run_elapsed_ms), (u16)g_limit_slow_dn_spd));
         }
         LRunning_Draw();
     }
@@ -397,7 +398,7 @@ void LRunning_Tick(void)
     if (g_run_elapsed_ms >= g_run_timeout_ms)
     {
         Motor_StopFreq();
-        printf("运行 超时停 已运行=%ld.%u秒\r\n", RUN_SECS(g_run_elapsed_ms));
+        APP_LOG(printf("运行 超时停 已运行=%ld.%u秒\r\n", RUN_SECS(g_run_elapsed_ms)));
         EnQueue(&event_queue, EVENT_RUN_COMPLETE);
         return;
     }
@@ -412,7 +413,7 @@ void LRunning_Tick(void)
     if (LSM_SENSOR_LOST_ACTIVE(st))
     {
         Motor_StopFreq();
-        printf("运行 传感器丢失停 已运行=%ld.%u秒\r\n", RUN_SECS(g_run_elapsed_ms));
+        APP_LOG(printf("运行 传感器丢失停 已运行=%ld.%u秒\r\n", RUN_SECS(g_run_elapsed_ms)));
         EnQueue(&event_queue, EVENT_RUN_COMPLETE);
         return;
     }
@@ -427,9 +428,9 @@ void LRunning_Tick(void)
             (g_run_mode == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
         {
             Motor_StopFreq();
-            printf("运行 到限位停 方向=%s 已运行=%ld.%u秒\r\n",
+            APP_LOG(printf("运行 到限位停 方向=%s 已运行=%ld.%u秒\r\n",
                    (g_run_mode == LSM_RUN_OPEN) ? "开" : "关",
-                   RUN_SECS(g_run_elapsed_ms));
+                   RUN_SECS(g_run_elapsed_ms)));
             EnQueue(&event_queue, EVENT_RUN_COMPLETE);
             return;
         }
