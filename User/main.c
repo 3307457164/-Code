@@ -25,17 +25,17 @@ static AppEvent_t MapKeyToEvent(u8 key)
 {
     switch (key)
     {
-        case KEY_UP_SHORT:       return EVENT_KEY_UP;
-        case KEY_DOWN_SHORT:     return EVENT_KEY_DOWN;
-        case KEY_RETURN_SHORT:   return EVENT_KEY_RETURN;
-        case KEY_CONFIRM_SHORT:  return EVENT_KEY_CONFIRM;
+        case KEY_UP_SHORT:       return EVENT_UP;
+        case KEY_DOWN_SHORT:     return EVENT_DOWN;
+        case KEY_RETURN_SHORT:   return EVENT_BACK;
+        case KEY_CONFIRM_SHORT:  return EVENT_CONFIRM;
         case KEY_CONFIRM_LONG:   return EVENT_CONFIRM_LONG;
-        case KEY_UP_PRESS:       return EVENT_KEY_UP_PRESS;
-        case KEY_DOWN_PRESS:     return EVENT_KEY_DOWN_PRESS;
-        case KEY_UP_RELEASE:     return EVENT_KEY_UP_RELEASE;
-        case KEY_DOWN_RELEASE:   return EVENT_KEY_DOWN_RELEASE;
-        case KEY_UP_LONG:        return EVENT_KEY_UP_LONG;
-        case KEY_DOWN_LONG:      return EVENT_KEY_DOWN_LONG;
+        case KEY_UP_PRESS:       return EVENT_UP_PRESS;
+        case KEY_DOWN_PRESS:     return EVENT_DOWN_PRESS;
+        case KEY_UP_RELEASE:     return EVENT_UP_RELEASE;
+        case KEY_DOWN_RELEASE:   return EVENT_DOWN_RELEASE;
+        case KEY_UP_LONG:        return EVENT_UP_LONG;
+        case KEY_DOWN_LONG:      return EVENT_DOWN_LONG;
         default:                 return EVENT_NONE;
     }
 }
@@ -73,10 +73,9 @@ void main()
     Logic_Init();            
     APP_LOG(printf("Init Succes\r\n"));
         /* 读设备地址 */
-    if (Motor_GetDeviceAddr(&dev_addr))
-        APP_LOG(printf("addr=%02bX\r\n", dev_addr));
-    else
-        APP_LOG(printf("addr=FAIL\r\n"));
+    if (Motor_GetDeviceAddr(&dev_addr))APP_LOG(printf("addr=%02bX\r\n", dev_addr));
+    else  														 APP_LOG(printf("addr=FAIL\r\n"));
+    
 		//Test_DumpVfdCfg();
 		//Test_WriteMotorRated();
     while (1)
@@ -95,7 +94,6 @@ void main()
                     if (EnQueue(&event_queue,evt) == 0)
                         APP_LOG(printf("事件队列满 丢失事件%u\r\n", (u16)evt));
                 }
-
             }
         }
         Logic_Run();

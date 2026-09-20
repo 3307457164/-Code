@@ -36,17 +36,17 @@ static const char *SM_EventName(u8 e)
 {
     switch (e)
     {
-    case EVENT_KEY_UP:          return "上键";
-    case EVENT_KEY_DOWN:        return "下键";
-    case EVENT_KEY_RETURN:      return "返回键";
-    case EVENT_KEY_CONFIRM:     return "确认键";
+    case EVENT_UP:          return "上键";
+    case EVENT_DOWN:        return "下键";
+    case EVENT_BACK:      return "返回键";
+    case EVENT_CONFIRM:     return "确认键";
     case EVENT_CONFIRM_LONG:    return "确认长按";
-    case EVENT_KEY_UP_PRESS:    return "上键按下";
-    case EVENT_KEY_DOWN_PRESS:  return "下键按下";
-    case EVENT_KEY_UP_LONG:     return "上键长按";
-    case EVENT_KEY_UP_RELEASE:  return "上键松开";
-    case EVENT_KEY_DOWN_RELEASE: return "下键松开";
-    case EVENT_KEY_DOWN_LONG:   return "下键长按";
+    case EVENT_UP_PRESS:    return "上键按下";
+    case EVENT_DOWN_PRESS:  return "下键按下";
+    case EVENT_UP_LONG:     return "上键长按";
+    case EVENT_UP_RELEASE:  return "上键松开";
+    case EVENT_DOWN_RELEASE: return "下键松开";
+    case EVENT_DOWN_LONG:   return "下键长按";
     case EVENT_RUN_COMPLETE:    return "运行完成";
     case EVENT_PASSWORD_OK:     return "密码通过";
     case EVENT_CAMERA_OBSTACLE: return "摄像头障碍";
@@ -57,38 +57,38 @@ static const char *SM_EventName(u8 e)
 /* ── 转换表 ── */
 const TransItem_t code g_trans_table[] = {
     /* ──── Work 态 ──── */
-    {STATE_WORK,    EVENT_KEY_UP,           Work_OnKeyUp},
-    {STATE_WORK,    EVENT_KEY_DOWN,         Work_OnKeyDown},
-    {STATE_WORK,    EVENT_KEY_RETURN,       Work_OnReturn},
-    {STATE_WORK,    EVENT_KEY_CONFIRM,      Work_OnConfirm},
+    {STATE_WORK,    EVENT_UP,           Work_OnKeyUp},
+    {STATE_WORK,    EVENT_DOWN,         Work_OnKeyDown},
+    {STATE_WORK,    EVENT_BACK,       Work_OnReturn},
+    {STATE_WORK,    EVENT_CONFIRM,      Work_OnConfirm},
     {STATE_WORK,    EVENT_PASSWORD_OK,      Work_OnPwdOk},
     {STATE_WORK,    EVENT_CONFIRM_LONG,     Work_OnConfirmLong},
 
     /* ──── Running 态 ──── */
-    {STATE_RUNNING, EVENT_KEY_RETURN,       Running_OnReturn},
+    {STATE_RUNNING, EVENT_BACK,       Running_OnReturn},
     {STATE_RUNNING, EVENT_RUN_COMPLETE,     Running_OnComplete},
-    {STATE_RUNNING, EVENT_KEY_UP,           Running_StartOpen},
-    {STATE_RUNNING, EVENT_KEY_DOWN,         Running_StartClose},
+    {STATE_RUNNING, EVENT_UP,           Running_StartOpen},
+    {STATE_RUNNING, EVENT_DOWN,         Running_StartClose},
     {STATE_RUNNING, EVENT_CAMERA_OBSTACLE,  Running_OnCameraObstacle},
 
     /* ──── Setup 态 ──── */
-    {STATE_SETUP,   EVENT_KEY_UP,           Setup_OnKeyUp},
-    {STATE_SETUP,   EVENT_KEY_DOWN,         Setup_OnKeyDown},
-    {STATE_SETUP,   EVENT_KEY_CONFIRM,      Setup_OnConfirm},
-    {STATE_SETUP,   EVENT_KEY_RETURN,       Setup_OnBack},
+    {STATE_SETUP,   EVENT_UP,           Setup_OnKeyUp},
+    {STATE_SETUP,   EVENT_DOWN,         Setup_OnKeyDown},
+    {STATE_SETUP,   EVENT_CONFIRM,      Setup_OnConfirm},
+    {STATE_SETUP,   EVENT_BACK,       Setup_OnBack},
     {STATE_SETUP,   EVENT_CONFIRM_LONG,     Setup_OnSaveLong},
-    {STATE_SETUP,   EVENT_KEY_UP_PRESS,     Setup_JogUp},
-    {STATE_SETUP,   EVENT_KEY_DOWN_PRESS,   Setup_JogDn},
-    {STATE_SETUP,   EVENT_KEY_UP_RELEASE,   Setup_JogStop},
-    {STATE_SETUP,   EVENT_KEY_DOWN_RELEASE, Setup_JogStop},
-    {STATE_SETUP,   EVENT_KEY_UP_LONG,       Setup_OnKeyUpLong},
-    {STATE_SETUP,   EVENT_KEY_DOWN_LONG,     Setup_OnKeyDownLong},
+    {STATE_SETUP,   EVENT_UP_PRESS,     Setup_JogUp},
+    {STATE_SETUP,   EVENT_DOWN_PRESS,   Setup_JogDn},
+    {STATE_SETUP,   EVENT_UP_RELEASE,   Setup_JogStop},
+    {STATE_SETUP,   EVENT_DOWN_RELEASE, Setup_JogStop},
+    {STATE_SETUP,   EVENT_UP_LONG,       Setup_OnKeyUpLong},
+    {STATE_SETUP,   EVENT_DOWN_LONG,     Setup_OnKeyDownLong},
 
     /* ──── Learn 态 ──── */
-    {STATE_LEARN,   EVENT_KEY_UP,           Learn_OnKeyUp},
-    {STATE_LEARN,   EVENT_KEY_DOWN,         Learn_OnKeyDown},
-    {STATE_LEARN,   EVENT_KEY_CONFIRM,      Learn_OnConfirm},
-    {STATE_LEARN,   EVENT_KEY_RETURN,       Learn_OnBack},
+    {STATE_LEARN,   EVENT_UP,           Learn_OnKeyUp},
+    {STATE_LEARN,   EVENT_DOWN,         Learn_OnKeyDown},
+    {STATE_LEARN,   EVENT_CONFIRM,      Learn_OnConfirm},
+    {STATE_LEARN,   EVENT_BACK,       Learn_OnBack},
     {STATE_LEARN,   EVENT_CONFIRM_LONG,     Learn_OnConfirmLong},   /* 配对列表：长按确认删除 */
 };
 
@@ -160,9 +160,9 @@ void SM_Run(void)
     }
 
     /* 转换表里没有这条事件：被丢掉（调试用） */
-    if (event != EVENT_KEY_UP_PRESS && event != EVENT_KEY_DOWN_PRESS &&
-        event != EVENT_KEY_UP_RELEASE && event != EVENT_KEY_DOWN_RELEASE &&
-        event != EVENT_KEY_UP_LONG && event != EVENT_KEY_DOWN_LONG)
+    if (event != EVENT_UP_PRESS && event != EVENT_DOWN_PRESS &&
+        event != EVENT_UP_RELEASE && event != EVENT_DOWN_RELEASE &&
+        event != EVENT_UP_LONG && event != EVENT_DOWN_LONG)
         APP_LOG(printf("事件 %s 在 %s 态无处理\r\n", SM_EventName(event), SM_StateName(g_cur_state)));
 }
 

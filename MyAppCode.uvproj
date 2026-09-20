@@ -532,9 +532,9 @@
               <FilePath>.\Int\Camera.c</FilePath>
             </File>
             <File>
-              <FileName>SZ_DTU.c</FileName>
+              <FileName>FS_DTU.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\Int\SZ_DTU.c</FilePath>
+              <FilePath>.\Int\FS_DTU.c</FilePath>
             </File>
           </Files>
         </Group>

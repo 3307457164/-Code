@@ -32,52 +32,52 @@ static const char *LSM_EventName(u8 e)
 {
     switch (e)
     {
-    case EVENT_KEY_UP:          return "上键";
-    case EVENT_KEY_DOWN:        return "下键";
-    case EVENT_KEY_RETURN:      return "返回键";
-    case EVENT_KEY_CONFIRM:     return "确认键";
+    case EVENT_UP:          return "上键";
+    case EVENT_DOWN:        return "下键";
+    case EVENT_BACK:      return "返回键";
+    case EVENT_CONFIRM:     return "确认键";
     case EVENT_CONFIRM_LONG:    return "确认长按";
-    case EVENT_KEY_UP_PRESS:    return "上键按下";
-    case EVENT_KEY_DOWN_PRESS:  return "下键按下";
-    case EVENT_KEY_UP_LONG:     return "上键长按";
-    case EVENT_KEY_UP_RELEASE:  return "上键松开";
-    case EVENT_KEY_DOWN_RELEASE: return "下键松开";
-    case EVENT_KEY_DOWN_LONG:   return "下键长按";
+    case EVENT_UP_PRESS:    return "上键按下";
+    case EVENT_DOWN_PRESS:  return "下键按下";
+    case EVENT_UP_LONG:     return "上键长按";
+    case EVENT_UP_RELEASE:  return "上键松开";
+    case EVENT_DOWN_RELEASE: return "下键松开";
+    case EVENT_DOWN_LONG:   return "下键长按";
     case EVENT_RUN_COMPLETE:    return "运行完成";
     default:                    return "其它事件";
     }
 }
 
 const LSM_TransItem_t code g_lsm_trans[] = {
-    {LSM_STATE_WORK,  EVENT_KEY_UP,          LWork_OnUp},
-    {LSM_STATE_WORK,  EVENT_KEY_DOWN,        LWork_OnDown},
+    {LSM_STATE_WORK,  EVENT_UP,          LWork_OnUp},
+    {LSM_STATE_WORK,  EVENT_DOWN,        LWork_OnDown},
     {LSM_STATE_WORK,  EVENT_CONFIRM_LONG,    LWork_OnConfirmLong},
 
-    {LSM_STATE_SETUP, EVENT_KEY_UP,          LSetup_OnKeyUp},
-    {LSM_STATE_SETUP, EVENT_KEY_DOWN,        LSetup_OnKeyDown},
-    {LSM_STATE_SETUP, EVENT_KEY_UP_LONG,     LSetup_OnKeyUpLong},
-    {LSM_STATE_SETUP, EVENT_KEY_DOWN_LONG,   LSetup_OnKeyDownLong},
-    {LSM_STATE_SETUP, EVENT_KEY_UP_PRESS,    LSetup_OnKeyUpPress},
-    {LSM_STATE_SETUP, EVENT_KEY_DOWN_PRESS,  LSetup_OnKeyDownPress},
-    {LSM_STATE_SETUP, EVENT_KEY_CONFIRM,     LSetup_OnConfirm},
+    {LSM_STATE_SETUP, EVENT_UP,          LSetup_OnKeyUp},
+    {LSM_STATE_SETUP, EVENT_DOWN,        LSetup_OnKeyDown},
+    {LSM_STATE_SETUP, EVENT_UP_LONG,     LSetup_OnKeyUpLong},
+    {LSM_STATE_SETUP, EVENT_DOWN_LONG,   LSetup_OnKeyDownLong},
+    {LSM_STATE_SETUP, EVENT_UP_PRESS,    LSetup_OnKeyUpPress},
+    {LSM_STATE_SETUP, EVENT_DOWN_PRESS,  LSetup_OnKeyDownPress},
+    {LSM_STATE_SETUP, EVENT_CONFIRM,     LSetup_OnConfirm},
     {LSM_STATE_SETUP, EVENT_CONFIRM_LONG,    LSetup_OnConfirmLong},
-    {LSM_STATE_SETUP, EVENT_KEY_RETURN,      LSetup_OnBack},
+    {LSM_STATE_SETUP, EVENT_BACK,      LSetup_OnBack},
 
-    {LSM_STATE_LEARN, EVENT_KEY_UP,          LLearn_OnKeyUp},
-    {LSM_STATE_LEARN, EVENT_KEY_DOWN,        LLearn_OnKeyDown},
-    {LSM_STATE_LEARN, EVENT_KEY_CONFIRM,     LLearn_OnConfirm},
+    {LSM_STATE_LEARN, EVENT_UP,          LLearn_OnKeyUp},
+    {LSM_STATE_LEARN, EVENT_DOWN,        LLearn_OnKeyDown},
+    {LSM_STATE_LEARN, EVENT_CONFIRM,     LLearn_OnConfirm},
     {LSM_STATE_LEARN, EVENT_CONFIRM_LONG,    LLearn_OnConfirmLong},
-    {LSM_STATE_LEARN, EVENT_KEY_RETURN,      LLearn_OnBack},
+    {LSM_STATE_LEARN, EVENT_BACK,      LLearn_OnBack},
 
-    {LSM_STATE_RUNNING, EVENT_KEY_UP,         LRunning_ResumeOpen},
-    {LSM_STATE_RUNNING, EVENT_KEY_DOWN,       LRunning_ResumeClose},
-    {LSM_STATE_RUNNING, EVENT_KEY_RETURN,     LRunning_OnReturn},
+    {LSM_STATE_RUNNING, EVENT_UP,         LRunning_ResumeOpen},
+    {LSM_STATE_RUNNING, EVENT_DOWN,       LRunning_ResumeClose},
+    {LSM_STATE_RUNNING, EVENT_BACK,     LRunning_OnReturn},
     {LSM_STATE_RUNNING, EVENT_RUN_COMPLETE,   LRunning_OnComplete},
 
-    {LSM_STATE_MEMORY, EVENT_KEY_UP,          LMemory_OnKeyUp},
-    {LSM_STATE_MEMORY, EVENT_KEY_DOWN,        LMemory_OnKeyDown},
-    {LSM_STATE_MEMORY, EVENT_KEY_CONFIRM,     LMemory_OnConfirm},
-    {LSM_STATE_MEMORY, EVENT_KEY_RETURN,      LMemory_OnReturn},
+    {LSM_STATE_MEMORY, EVENT_UP,          LMemory_OnKeyUp},
+    {LSM_STATE_MEMORY, EVENT_DOWN,        LMemory_OnKeyDown},
+    {LSM_STATE_MEMORY, EVENT_CONFIRM,     LMemory_OnConfirm},
+    {LSM_STATE_MEMORY, EVENT_BACK,      LMemory_OnReturn},
     {LSM_STATE_MEMORY, EVENT_RUN_COMPLETE,    LMemory_OnComplete},
 };
 

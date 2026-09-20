@@ -39,3 +39,24 @@ void Timer3_ISR_Handler(void) interrupt TMR3_VECTOR
         Key_Scan_10ms();
     }
 }
+
+/**
+ * @brief  UART4 中断服务函数
+ *
+ * @note   RI4 置位表示收到一个字节，提交给 FS_DTU 接收队列。
+ * @note   TI4 置位表示发送完成，清除 UART4 发送忙标志。
+ */
+void UART4_ISR_Handler(void) interrupt UART4_VECTOR
+{
+    if (S4CON & 0x01)
+    {
+        FS_DTU_RxIsrByte(S4BUF);
+        S4CON &= ~0x01;
+    }
+
+    if (S4CON & 0x02)
+    {
+        S4CON &= ~0x02;
+        COM4.B_TX_busy = 0;
+    }
+}
