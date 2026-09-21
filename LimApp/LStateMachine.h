@@ -36,5 +36,6 @@ typedef struct {
 void LSM_Init(void);
 void LSM_Run(void);
 void LSM_Tick(void);
+LSM_State_t LSM_GetState(void);
 
 #endif

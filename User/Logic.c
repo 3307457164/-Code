@@ -107,3 +107,29 @@ void Logic_Run(void)
 {
     g_app_run[g_control_mode]();
 }
+
+/**
+ * @brief  判断当前是否处于 Work 状态
+ *
+ * @return 1=Work，0=其他状态
+ */
+u8 Logic_IsWork(void)
+{
+    if (g_control_mode == CONTROL_ENCODER)
+        return (SM_GetState() == STATE_WORK);
+
+    return (LSM_GetState() == LSM_STATE_WORK);
+}
+
+/**
+ * @brief  判断当前是否处于 Running 状态
+ *
+ * @return 1=Running，0=其他状态
+ */
+u8 Logic_IsRunning(void)
+{
+    if (g_control_mode == CONTROL_ENCODER)
+        return (SM_GetState() == STATE_RUNNING);
+
+    return (LSM_GetState() == LSM_STATE_RUNNING);
+}

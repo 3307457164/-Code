@@ -13,7 +13,7 @@
 
 /* APP log master switch: 1=keep all APP_LOG output, 0=remove at compile time */
 #ifndef APP_LOG_ENABLE 
-#define APP_LOG_ENABLE 1
+#define APP_LOG_ENABLE 0
 #endif
 
 #if APP_LOG_ENABLE

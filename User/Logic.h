@@ -20,4 +20,18 @@ void Logic_Init(void);
  */
 void Logic_Run(void);
 
+/**
+ * @brief  判断当前是否处于 Work 状态
+ *
+ * @return 1=Work，0=其他状态
+ */
+u8 Logic_IsWork(void);
+
+/**
+ * @brief  判断当前是否处于 Running 状态
+ *
+ * @return 1=Running，0=其他状态
+ */
+u8 Logic_IsRunning(void);
+
 #endif

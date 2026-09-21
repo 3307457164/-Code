@@ -31,12 +31,57 @@ static u16     g_dual_dn_return;
 static u8      g_dual_up_done;   /* 上+返回已触发 */
 static u8      g_dual_dn_done;   /* 下+返回已触发 */
 
-/* 事件入队（队列满自动丢最老，不阻塞） */
-static void Key_Push(u8 ev)
+/**
+ * @brief  Queue a physical key event from the Timer3 ISR.
+ *
+ * @param  ev Key event to enqueue.
+ *
+ * @note   This function must only be called by Key_Scan_10ms().
+ * @note   It has a separate call frame from Key_PushRemote().
+ */
+static void Key_PushPhysical(u8 ev)
 {
-    u8 save_ea = EA;
+    u8 save_ea;
+    u8 next;
+
+    save_ea = EA;
     EA = 0;
-    EnQueue(&g_key_q, ev);
+
+    next = (u8)((g_key_q.write + 1) % g_key_q.size);
+
+    if (next != g_key_q.read)
+    {
+        g_key_q.buf[g_key_q.write] = ev;
+        g_key_q.write = next;
+    }
+
+    EA = save_ea;
+}
+
+/**
+ * @brief  Queue a remote key event from the main context.
+ *
+ * @param  ev Key event to enqueue.
+ *
+ * @note   This function is called directly by Wl531_Key_Scan_10ms().
+ * @note   It has a separate call frame from Key_PushPhysical().
+ */
+void Key_PushRemote(u8 ev)
+{
+    u8 save_ea;
+    u8 next;
+
+    save_ea = EA;
+    EA = 0;
+
+    next = (u8)((g_key_q.write + 1) % g_key_q.size);
+
+    if (next != g_key_q.read)
+    {
+        g_key_q.buf[g_key_q.write] = ev;
+        g_key_q.write = next;
+    }
+
     EA = save_ea;
 }
 
@@ -127,7 +172,7 @@ void Key_Scan_10ms(void)
             g_dual_up_done = 1;
             g_key[0].long_done = 1;
             g_key[2].long_done = 1;
-            Key_Push(KEY_UP_RETURN_LONG);
+            Key_PushPhysical(KEY_UP_RETURN_LONG);
             return;
         }
     } else if (!up_pressed || !ret_pressed) {
@@ -148,7 +193,7 @@ void Key_Scan_10ms(void)
             g_dual_dn_done = 1;
             g_key[1].long_done = 1;
             g_key[2].long_done = 1;
-            Key_Push(KEY_DN_RETURN_LONG);
+            Key_PushPhysical(KEY_DN_RETURN_LONG);
             return;
         }
     } else if (!dn_pressed || !ret_pressed) {
@@ -164,7 +209,7 @@ void Key_Scan_10ms(void)
     if (g_key[3].stable && g_key[3].tick >= KEY_LONG_TIME
         && !g_key[3].long_done) {
         g_key[3].long_done = 1;
-        Key_Push(KEY_CONFIRM_LONG);
+        Key_PushPhysical(KEY_CONFIRM_LONG);
     }
 
     /* ── 沿检测：按下发 PRESS，松开发 SHORT + RELEASE ── */
@@ -174,10 +219,10 @@ void Key_Scan_10ms(void)
         {
             if (!g_key_lock[i])
             {
-                if (i == 0)      Key_Push(KEY_UP_PRESS);
-                else if (i == 1) Key_Push(KEY_DOWN_PRESS);
-                else if (i == 2) Key_Push(KEY_RETURN_PRESS);
-                else if (i == 3) Key_Push(KEY_CONFIRM_PRESS);
+                if (i == 0)      Key_PushPhysical(KEY_UP_PRESS);
+                else if (i == 1) Key_PushPhysical(KEY_DOWN_PRESS);
+                else if (i == 2) Key_PushPhysical(KEY_RETURN_PRESS);
+                else if (i == 3) Key_PushPhysical(KEY_CONFIRM_PRESS);
             }
         }
         else if (g_key[i].last && !g_key[i].stable)     /* 松开沿 */
@@ -189,15 +234,15 @@ void Key_Scan_10ms(void)
             }
             else if (!g_key[i].long_done)
             {
-                if (i == 0)      Key_Push(KEY_UP_SHORT);
-                else if (i == 1) Key_Push(KEY_DOWN_SHORT);
-                else if (i == 2) Key_Push(KEY_RETURN_SHORT);
-                else if (i == 3) Key_Push(KEY_CONFIRM_SHORT);
+                if (i == 0)      Key_PushPhysical(KEY_UP_SHORT);
+                else if (i == 1) Key_PushPhysical(KEY_DOWN_SHORT);
+                else if (i == 2) Key_PushPhysical(KEY_RETURN_SHORT);
+                else if (i == 3) Key_PushPhysical(KEY_CONFIRM_SHORT);
             }
-            if (i == 0)      Key_Push(KEY_UP_RELEASE);
-            else if (i == 1) Key_Push(KEY_DOWN_RELEASE);
-            else if (i == 2) Key_Push(KEY_RETURN_RELEASE);
-            else if (i == 3) Key_Push(KEY_CONFIRM_RELEASE);
+            if (i == 0)      Key_PushPhysical(KEY_UP_RELEASE);
+            else if (i == 1) Key_PushPhysical(KEY_DOWN_RELEASE);
+            else if (i == 2) Key_PushPhysical(KEY_RETURN_RELEASE);
+            else if (i == 3) Key_PushPhysical(KEY_CONFIRM_RELEASE);
         }
         /* 上下键按住重复：350ms 后每 80ms 发一次 LONG 事件 */
         if (i < 2 && g_key[i].stable &&
@@ -205,9 +250,9 @@ void Key_Scan_10ms(void)
             (g_key[i].tick % KEY_REPEAT_INTERVAL) == 0)
         {
             if (i == 0)
-                Key_Push(KEY_UP_LONG);
+                Key_PushPhysical(KEY_UP_LONG);
             else
-                Key_Push(KEY_DOWN_LONG);
+                Key_PushPhysical(KEY_DOWN_LONG);
         }
 
         g_key[i].last = g_key[i].stable;
@@ -248,10 +293,4 @@ void Key_ClearAll(void)
         g_key[i].long_done  = 0;
         g_key[i].tick       = 0;
     }
-}
-
-/* ---- 外部输入源（遥控器等）注入按键事件，与物理按键同一队列 ---- */
-void Key_Inject(u8 ev)
-{
-    Key_Push(ev);
 }

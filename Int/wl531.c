@@ -3,7 +3,7 @@
  * @brief   WL531 无线解码模块 - Timer0 轮询版
  * @note    解码层出"有效帧"，虚拟键层把码流聚合成和物理按键一致的
  *          KeyEvent（PRESS -> SHORT/LONG -> RELEASE），一次点按只出一组。
- *          事件通过 Key_Inject() 进按键队列，main.c 一行不用改。
+ *          事件通过 Key_PushRemote() 进按键队列，main.c 一行不用改。
  *          2026-08-10：接入配对表 RcPair_Match —— 未配对的码完全忽略；
  *          学习模式下只吐原始 24bit 码、虚拟键层整体关闭。
  */
@@ -282,10 +282,10 @@ void Wl531_Key_Scan_10ms(void)
         {
             if (!g_rc_long_done && !g_rc_short_done)
             {
-                Key_Inject(g_rc_short_evt[g_rc_key]);
+                Key_PushRemote(g_rc_short_evt[g_rc_key]);
                 RcDbg('S', g_rc_key, (u16)(gap / 20));
             }
-            Key_Inject(g_rc_release_evt[g_rc_key]);
+            Key_PushRemote(g_rc_release_evt[g_rc_key]);
             RcDbg('R', g_rc_key, (u16)(gap / 20));
             g_rc_pressed    = 0;
             g_rc_short_done = 0;
@@ -299,7 +299,7 @@ void Wl531_Key_Scan_10ms(void)
             gap >= (RC_SHORT_US / 50))
         {
             g_rc_short_done = 1;
-            Key_Inject(g_rc_short_evt[g_rc_key]);
+            Key_PushRemote(g_rc_short_evt[g_rc_key]);
             RcDbg('S', g_rc_key, (u16)(gap / 20));
         }
 
@@ -308,7 +308,7 @@ void Wl531_Key_Scan_10ms(void)
             Wl531_TickDelta(g_tick, g_rc_press_tick) >= (u16)(KEY_LONG_TIME * 200u))
         {
             g_rc_long_done = 1;          /* 长按到达阈值立即触发 */
-            Key_Inject(KEY_CONFIRM_LONG);
+            Key_PushRemote(KEY_CONFIRM_LONG);
             RcDbg('L', g_rc_key, (u16)(g_tick / 20));
         }
         /* 上下键按住重复：与物理键一致，200ms 后每 100ms 发一次 LONG */
@@ -324,9 +324,9 @@ void Wl531_Key_Scan_10ms(void)
                 {
                     g_rc_last_repeat = n;
                     if (g_rc_key == 0)
-                        Key_Inject(KEY_UP_LONG);
+                        Key_PushRemote(KEY_UP_LONG);
                     else if (g_rc_key == 1)
-                        Key_Inject(KEY_DOWN_LONG);
+                        Key_PushRemote(KEY_DOWN_LONG);
                 }
             }
         }
@@ -351,7 +351,7 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_long_done  = 0;
         g_rc_short_done = 0;
         g_rc_last_repeat = 0;
-        Key_Inject(g_rc_press_evt[key]);
+        Key_PushRemote(g_rc_press_evt[key]);
         RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
     else if (key == g_rc_key)
@@ -365,10 +365,10 @@ void Wl531_Key_Scan_10ms(void)
         /* 按住中换键（异常）：先松开旧键再按新键 */
         if (!g_rc_long_done && !g_rc_short_done)
         {
-            Key_Inject(g_rc_short_evt[g_rc_key]);
+            Key_PushRemote(g_rc_short_evt[g_rc_key]);
             RcDbg('S', g_rc_key, (u16)(gap / 20));
         }
-        Key_Inject(g_rc_release_evt[g_rc_key]);
+        Key_PushRemote(g_rc_release_evt[g_rc_key]);
         RcDbg('R', g_rc_key, (u16)(gap / 20));
         g_rc_pressed    = 1;
         g_rc_key        = key;
@@ -376,7 +376,7 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_long_done  = 0;
         g_rc_short_done = 0;
         g_rc_last_repeat = 0;
-        Key_Inject(g_rc_press_evt[key]);
+        Key_PushRemote(g_rc_press_evt[key]);
         RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
 }

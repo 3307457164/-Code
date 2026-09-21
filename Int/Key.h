@@ -72,7 +72,7 @@ void Key_ClearAll(void);
 /**
  * @brief 外部输入源注入按键事件（遥控器用），与物理按键进同一队列
  */
-void Key_Inject(u8 ev);
+void Key_PushRemote(u8 ev);
 
 
 #endif

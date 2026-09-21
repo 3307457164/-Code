@@ -32,17 +32,17 @@ static const char *LSM_EventName(u8 e)
 {
     switch (e)
     {
-    case EVENT_UP:          return "上键";
-    case EVENT_DOWN:        return "下键";
-    case EVENT_BACK:      return "返回键";
-    case EVENT_CONFIRM:     return "确认键";
-    case EVENT_CONFIRM_LONG:    return "确认长按";
-    case EVENT_UP_PRESS:    return "上键按下";
-    case EVENT_DOWN_PRESS:  return "下键按下";
-    case EVENT_UP_LONG:     return "上键长按";
-    case EVENT_UP_RELEASE:  return "上键松开";
+    case EVENT_UP:           return "上键";
+    case EVENT_DOWN:         return "下键";
+    case EVENT_BACK:         return "返回键";
+    case EVENT_CONFIRM:      return "确认键";
+    case EVENT_CONFIRM_LONG: return "确认长按";
+    case EVENT_UP_PRESS:     return "上键按下";
+    case EVENT_DOWN_PRESS:   return "下键按下";
+    case EVENT_UP_LONG:      return "上键长按";
+    case EVENT_UP_RELEASE:   return "上键松开";
     case EVENT_DOWN_RELEASE: return "下键松开";
-    case EVENT_DOWN_LONG:   return "下键长按";
+    case EVENT_DOWN_LONG:    return "下键长按";
     case EVENT_RUN_COMPLETE:    return "运行完成";
     default:                    return "其它事件";
     }
@@ -105,6 +105,16 @@ void LSM_Init(void)
 {
     g_state = LSM_STATE_WORK;
     g_lsm_entry[g_state]();
+}
+
+/**
+ * @brief  获取限位模式当前状态
+ *
+ * @return 当前状态
+ */
+LSM_State_t LSM_GetState(void)
+{
+    return g_state;
 }
 
 void LSM_Run(void)

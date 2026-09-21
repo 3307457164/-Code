@@ -17,6 +17,8 @@
 #include "ModeSelect.h"
 #include "LStateMachine.h"
 #include "Logic.h"
+#include "FS_DTU.h"
+#include "string.h"
 
 static u16 g_key_tick;
 
@@ -40,14 +42,38 @@ static AppEvent_t MapKeyToEvent(u8 key)
     }
 }
 
-static void CameraObstacle(void)//相机拍到障碍物回调函数(触发障碍物事件入队 状态机引擎取事件消费)
+/*@处理云端命令并映射为应用事件*/
+static void HandleDtuCommand(void)
 {
-    if (g_control_mode == CONTROL_LIMIT)
-    return;
-    if (SM_GetState() == STATE_RUNNING)
+    FS_DTU_Command_t CloudCmd;
+
+    while (FS_DTU_GetCommand(&CloudCmd))
     {
-        APP_LOG(printf("摄像头障碍\r\n"));
-        EnQueue(&event_queue, EVENT_CAMERA_OBSTACLE);
+        if (strcmp(CloudCmd.cmd, "OPEN") == 0)
+        {
+            if (Logic_IsWork() && EnQueue(&event_queue, EVENT_UP))
+                FS_DTU_SendAck(CloudCmd.seq, "OK");
+            else
+                FS_DTU_SendAck(CloudCmd.seq, "REJECT");
+        }
+        else if (strcmp(CloudCmd.cmd, "CLOSE") == 0)
+        {
+            if (Logic_IsWork() && EnQueue(&event_queue, EVENT_DOWN))
+                FS_DTU_SendAck(CloudCmd.seq, "OK");
+            else
+                FS_DTU_SendAck(CloudCmd.seq, "REJECT");
+        }
+        else if (strcmp(CloudCmd.cmd, "STOP") == 0)
+        {
+            if (Logic_IsRunning() && EnQueue(&event_queue, EVENT_BACK))
+                FS_DTU_SendAck(CloudCmd.seq, "OK");
+            else
+                FS_DTU_SendAck(CloudCmd.seq, "REJECT");
+        }
+        else
+        {
+            FS_DTU_SendAck(CloudCmd.seq, "REJECT");
+        }
     }
 }
 
@@ -66,8 +92,9 @@ void main()
     Wtn6170_Init();
     Key_Init();
     Motor_Init();
-    Camera_Init(CameraObstacle);
+    //Camera_Init(CameraObstacle);
 		OLED_BootAnimation();
+    FS_DTU_Init();
     EA = 1;
     ModeSelect_Start();
     Logic_Init();            
@@ -81,8 +108,10 @@ void main()
     while (1)
     {
         //公共任务继续放主循环扫 各个模式自己的任务放在各自自己的函数里面跑
-        Camera_Scan();//摄像头检测是否有障碍物
-        if (SysTick_Timeout(&g_key_tick,TASK_KEY_10MS))//10ms按键扫描
+        //Camera_Scan();//摄像头检测是否有障碍物
+				FS_DTU_Task();
+				HandleDtuCommand();
+        if (SysTick_Timeout(&g_key_tick,TASK_KEY_10MS))//10ms遥控按键扫描
         {   
             u8 key_event;//按键事件(长短按 双键长按等)
             Wl531_Key_Scan_10ms();   /* 遥控虚拟键：出 KeyEvent；配对中学习模式内部自关，其余态可用 */
