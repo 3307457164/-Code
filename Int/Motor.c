@@ -46,7 +46,6 @@ static float Motor_DirSpd(float spd)
 }
 
 /* ---- 异步读位置状态 ---- */
-static u16 g_dbg_posfail;      /* 读位置失败日志节流计数 */
 static u8  g_pos_act;
 static u8  g_pos_phase;        /* 0=等排空，1=等应答 */
 static u16 g_pos_tick;
@@ -543,17 +542,11 @@ u8 Motor_AsyncPollPos(float *pos)
         }
         if (COM2.RX_Cnt > 0 && (u16)(now - g_pos_rx_tick) >= MOTOR_ASYNC_IDLE_MS)
         {
-            g_dbg_posfail++;
-            if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
-                APP_LOG(printf("读位置失败:残帧 收%u字节 第%u次\r\n", (u16)COM2.RX_Cnt, (u16)g_dbg_posfail));
             g_pos_act = 0;
             COM2.RX_Cnt = 0;
         }
         else if ((u16)(now - g_pos_tick) > MOTOR_ASYNC_RESP_TIMEOUT)
         {
-            g_dbg_posfail++;
-            if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
-                APP_LOG(printf("读位置失败:无应答 第%u次\r\n", (u16)g_dbg_posfail));
             g_pos_act = 0;
             COM2.RX_Cnt = 0;
         }
@@ -565,10 +558,6 @@ u8 Motor_AsyncPollPos(float *pos)
 
     if (rlen != 4 || rx_crc != RX2_Buffer[5])
     {
-        g_dbg_posfail++;
-        if (g_dbg_posfail <= 5 || (g_dbg_posfail % 20) == 0)
-            APP_LOG(printf("读位置失败:校验错 rlen=%u 收%u字节 第%u次\r\n",
-                   (u16)rlen, (u16)COM2.RX_Cnt, (u16)g_dbg_posfail));
         g_pos_act = 0;
         COM2.RX_Cnt = 0;
         return 0;
@@ -579,7 +568,6 @@ u8 Motor_AsyncPollPos(float *pos)
 
     g_pos_act = 0;
     COM2.RX_Cnt = 0;
-    g_dbg_posfail = 0;
 
     if (pos)
         *pos = Motor_LittleToFloat(dat);

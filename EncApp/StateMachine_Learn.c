@@ -188,7 +188,6 @@ static void Learn_ShowMsg(u8 id, u8 ret_pair)
 static void Learn_StartPair(void)
 {
     g_learn_sub   = LEARN_SUB_PAIR;
-    APP_LOG(printf("PAIR start\r\n"));
     g_pair_key    = LEARN_KEY_UP;
     g_pair_tick      = 0;
     g_pair_gap       = 0;
@@ -217,7 +216,6 @@ static void Learn_StopPair(void)
  */
 static void Learn_SaveCurrentKey(u32 code24)
 {
-    APP_LOG(printf("SAVE key=%u\r\n", (u16)g_pair_key));
     g_pair_code[g_pair_key] = code24;
     g_pair_key++;
     g_pair_tick      = 0;
@@ -335,9 +333,6 @@ void Learn_AnimTick(void)
         res = Wl531_GetLearnCode();   /* 学习模式原始码 */
 
         if (res.valid)
-            APP_LOG(printf("P v=%04X%04X gap=%u hc=%u ht=%u tk=%u\r\n",
-                   (u16)(res.value >> 16), (u16)(res.value & 0xFFFF),
-                   g_pair_gap, (u16)g_pair_hold_cnt, (u16)g_pair_hold_tick, (u16)g_pair_tick));
 
         if (res.valid)
         {

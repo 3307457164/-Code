@@ -1,0 +1,5 @@
+Int\FS_DTU.h:29: *   参数：无参数时使用 "0"
+Int\FS_DTU.h:59: char arg[FS_DTU_ARG_MAX];       /* 参数字符串，无参数时为 "0" */
+Int\FS_DTU.h:96: * @param  result 处理结果，例如 "OK"、"BUSY"、"REJECT"
+Int\FS_DTU.h:107: * @param  status 状态名称，例如 "DOOR=OPEN"
+Int\FS_DTU.h:108: * @param  arg    附加参数，例如 "POS=100"

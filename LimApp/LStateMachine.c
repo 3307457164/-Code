@@ -134,9 +134,6 @@ void LSM_Run(void)
         {
             LSM_State_t new_state = g_lsm_trans[i].action();
 
-            APP_LOG(printf("限位状态 %s -> %s (事件:%s)\r\n",
-                   LSM_StateName(g_state), LSM_StateName(new_state),
-                   LSM_EventName(event)));
             if (new_state != g_state)
             {
                 g_state = new_state;

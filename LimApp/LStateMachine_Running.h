@@ -13,7 +13,7 @@
 /* 实测：bit=0 表示限位触发 */
 #define LSM_UP_LIMIT_ACTIVE(st)    (((st) & LSM_STATUS_UP_LIMIT) == 0)
 #define LSM_DN_LIMIT_ACTIVE(st)    (((st) & LSM_STATUS_DN_LIMIT) == 0)
-#define LSM_SENSOR_LOST_ACTIVE(st) (((st) & LSM_STATUS_SENSOR_LOST) == 0)
+#define LSM_SENSOR_LOST_ACTIVE(st) (((st) & LSM_STATUS_SENSOR_LOST) != 0)
 
 void LRunning_Entry(void);
 void LRunning_Tick(void);

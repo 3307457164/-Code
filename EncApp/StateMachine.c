@@ -128,6 +128,7 @@ AppState_t SM_GetState(void)
 void SM_Init(void)
 {
     SM_QueueInit();
+    Running_Reset();
     g_cur_state = STATE_WORK;   /* 未标定由 Work 常驻警告提示，不强制进 Setup */
     SM_EnterState(g_cur_state);
 }

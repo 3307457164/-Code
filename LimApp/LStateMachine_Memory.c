@@ -172,7 +172,6 @@ static void LMemory_Start(u8 dir)
 
     g_mem_last_tick = SysTick_GetTick();   /* 电机命令发完后开始计时 */
 #if APP_LOG_ENABLE
-    APP_LOG(printf("CAL GO dir=%u spd=%u\r\n", (u16)dir, (u16)g_limit_cal_spd));
 #endif
     LMemory_DrawRunning();
 }
@@ -183,7 +182,6 @@ static void LMemory_Start(u8 dir)
 LSM_State_t LMemory_OnKeyUp(void)
 {
 #if APP_LOG_ENABLE
-    APP_LOG(printf("CAL UP\r\n"));
 #endif
     LMemory_Start(LSM_RUN_OPEN);
     return LSM_STATE_MEMORY;
@@ -195,7 +193,6 @@ LSM_State_t LMemory_OnKeyUp(void)
 LSM_State_t LMemory_OnKeyDown(void)
 {
 #if APP_LOG_ENABLE
-    APP_LOG(printf("CAL DN\r\n"));
 #endif
     LMemory_Start(LSM_RUN_CLOSE);
     return LSM_STATE_MEMORY;
@@ -285,15 +282,6 @@ void LMemory_Tick(void)
     if (!Motor_GetRunStatus(&st))
         return;
 
-    if (LSM_SENSOR_LOST_ACTIVE(st))
-    {
-        Motor_StopFreq();
-        g_mem_moving = 0;
-        g_mem_paused = 0;
-        LMemory_DrawDone(0);
-        g_mem_done_tick = 1;
-        return;
-    }
 
     /* 限位触发：立即补读一次确认，滤掉单次误读/抖动 */
     if ((g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||

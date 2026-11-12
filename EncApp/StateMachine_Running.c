@@ -29,7 +29,6 @@ static u8    g_pos_run_act;      /* 1=正在等待到位 */
 static float g_pos_target;       /* 目标角度 */
 static u8    g_pos_arrive_cnt;   /* 连续到位计数 */
 static u16   g_pos_run_tick;     /* 启动时刻 */
-static u16   g_vfd_tgt_tick;     /* VFD 目标角打印节拍 */
 
 static float g_last_pos;      /* 上一拍位置 */
 static u8    g_pos_stable_cnt;/* 连续静止计数 */
@@ -103,17 +102,39 @@ static float Running_CalcRampDeg(void)
 
     return ramp;
 }
+/**
+ * @brief Reset Running state at power-up.
+ */
+void Running_Reset(void)
+{
+    g_run_mode = RUN_MODE_OPEN;
+    g_pos_run_act = 0;
+    g_pos_target = 0.0f;
+    g_pos_arrive_cnt = 0;
+    g_pos_run_tick = 0;
+    g_last_pos = -1.0f;
+    g_pos_stable_cnt = 0;
+    g_pos_slow_spd = 0.0f;
+    g_pos_slow_deg = 0.0f;
+    g_pos_ramp_deg = 0.0f;
+    g_pos_switch_deg = 0.0f;
+    g_pos_speed_dps = 0.0f;
+    g_pos_range_deg = 0.0f;
+    g_pos_sample_tick = 0;
+    g_pos_speed_cnt = 0;
+    g_slow_switched = 0;
+    g_rev_pend = 0;
+    g_rev_dir = 0;
+    g_rev_tick = 0;
+    g_rev_still = 0;
+    g_rev_last = -1.0f;
+}
+
 /* ---- 启动开门：由转换表直接调用，参数自己定 ---- */
 AppState_t Running_StartOpen(void)
 {
     float range, deg_per_cm;
 
-#if APP_LOG_ENABLE
-    if (g_pos_run_act)
-        APP_LOG(printf("!! 运行中再次触发开门: 旧目标=%ld.%u 已切缓行=%u\r\n",
-               (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-               (u16)g_slow_switched));
-#endif
 
     if (g_pos_run_act)
     {
@@ -135,8 +156,6 @@ AppState_t Running_StartOpen(void)
             g_rev_tick  = SysTick_GetTick();
             g_rev_still = 0;
             g_rev_last  = -1.0f;
-            APP_LOG(printf("反向: 先停机等稳 旧目标=%ld.%u\r\n",
-                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10));
             return STATE_RUNNING;
         }
     }
@@ -200,12 +219,6 @@ AppState_t Running_StartClose(void)
 {
     float range, deg_per_cm;
 
-#if APP_LOG_ENABLE
-    if (g_pos_run_act)
-        APP_LOG(printf("!! 运行中再次触发关门: 旧目标=%ld.%u 已切缓行=%u\r\n",
-               (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-               (u16)g_slow_switched));
-#endif
 
     if (g_pos_run_act)
     {
@@ -227,8 +240,6 @@ AppState_t Running_StartClose(void)
             g_rev_tick  = SysTick_GetTick();
             g_rev_still = 0;
             g_rev_last  = -1.0f;
-            APP_LOG(printf("反向: 先停机等稳 旧目标=%ld.%u\r\n",
-                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10));
             return STATE_RUNNING;
         }
     }
@@ -362,10 +373,6 @@ AppState_t Running_OnCameraObstacle(void)
 void Running_OnPosUpdate(float raw)
 {
     float diff, move, sample_delta, sample_abs;
-#if APP_LOG_ENABLE
-    float vfd_pos, rem;
-    u16 st;
-#endif
     u16 now, sample_ms;
     u8  raw_up;
 
@@ -374,42 +381,6 @@ void Running_OnPosUpdate(float raw)
 
     now = SysTick_GetTick();
 
-    /* 每 500ms 打印一次 VFD 内部目标角，和 MCU 目标对比：卡停瞬间看这两个值是否一致 */
-#if APP_LOG_ENABLE
-    if ((u16)(now - g_vfd_tgt_tick) >= 500)
-    {
-        g_vfd_tgt_tick = now;
-        vfd_pos = Motor_GetVfdTargetPos();
-
-        if (g_run_mode == RUN_MODE_OPEN)
-            raw_up = g_motor_rev ? 0 : 1;
-        else
-            raw_up = g_motor_rev ? 1 : 0;
-
-        rem = raw_up ? (g_pos_target - raw) : (raw - g_pos_target);
-        if (rem < 0.0f)
-            rem += 360.0f;
-
-        if (vfd_pos < 0.0f)
-            APP_LOG(printf("VFD目标=FAIL MCU目标=%ld.%u 当前=%ld.%u 还差=%ld.%u\r\n",
-                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-                   (long)raw, (u16)(raw * 10.0f) % 10,
-                   (long)rem, (u16)(rem * 10.0f) % 10));
-        else if (Motor_GetRunStatus(&st))
-            APP_LOG(printf("VFD目标=%ld.%u MCU目标=%ld.%u 当前=%ld.%u 还差=%ld.%u S=%04X\r\n",
-                   (long)vfd_pos, (u16)(vfd_pos * 10.0f) % 10,
-                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-                   (long)raw, (u16)(raw * 10.0f) % 10,
-                   (long)rem, (u16)(rem * 10.0f) % 10,
-                   (u16)st));
-        else
-            APP_LOG(printf("VFD目标=%ld.%u MCU目标=%ld.%u 当前=%ld.%u 还差=%ld.%u S=FAIL\r\n",
-                   (long)vfd_pos, (u16)(vfd_pos * 10.0f) % 10,
-                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-                   (long)raw, (u16)(raw * 10.0f) % 10,
-                   (long)rem, (u16)(rem * 10.0f) % 10));
-    }
-#endif
 
     /* 换向等待：停机后等门停稳，再按新方向起步 */
     if (g_rev_pend)
@@ -430,9 +401,6 @@ void Running_OnPosUpdate(float raw)
         if (g_rev_still >= 2 || (u16)(now - g_rev_tick) >= 800)
         {
             u8 dir = g_rev_dir;
-            APP_LOG(printf("反向起步 停稳拍=%u 用时=%ums 当前=%ld.%u\r\n",
-                   (u16)g_rev_still, (u16)(now - g_rev_tick),
-                   (long)raw, (u16)(raw * 10.0f) % 10));
             g_rev_pend    = 0;
             g_pos_run_act = 0;             /* 允许重新起步 */
             if (dir == 1) Running_StartOpen();
@@ -443,11 +411,6 @@ void Running_OnPosUpdate(float raw)
 
     if ((u16)(now - g_pos_run_tick) >= RUN_POS_TIMEOUT_MS)
     {
-#if APP_LOG_ENABLE
-        APP_LOG(printf("超时 位置=%ld.%u 目标=%ld.%u\r\n",
-               (long)raw, (u16)(raw * 10.0f) % 10,
-               (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10));
-#endif
         g_pos_run_act = 0;
         Motor_StopAt(g_pos_target);
         EnQueue(&event_queue, EVENT_RUN_COMPLETE);
@@ -521,14 +484,6 @@ void Running_OnPosUpdate(float raw)
 
         if (remaining <= g_pos_switch_deg)
         {
-#if APP_LOG_ENABLE
-            APP_LOG(printf("切缓行 剩余=%ld.%u 稳定=%ld.%u 补偿=%ld.%u 阈值=%ld.%u 速度=%ld.%u度/秒\r\n",
-                   (long)remaining, (u16)(remaining * 10.0f) % 10,
-                   (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10,
-                   (long)g_pos_ramp_deg, (u16)(g_pos_ramp_deg * 10.0f) % 10,
-                   (long)g_pos_switch_deg, (u16)(g_pos_switch_deg * 10.0f) % 10,
-                   (long)g_pos_speed_dps, (u16)(g_pos_speed_dps * 10.0f) % 10));
-#endif
             g_slow_switched = 1;
             OLED_ShowNum(104, 48, (u16)((g_pos_slow_spd < 0.0f) ? -g_pos_slow_spd : g_pos_slow_spd), 3, OLED_8X16);
             OLED_UpdateArea(104, 48, 24, 16);
@@ -547,14 +502,6 @@ void Running_OnPosUpdate(float raw)
 
         if (g_pos_stable_cnt >= 3)
         {
-#if APP_LOG_ENABLE
-            APP_LOG(printf("到位 位置=%ld.%u 目标=%ld.%u 差=%ld.%u 移动=%ld.%u 计数=%u\r\n",
-                   (long)raw, (u16)(raw * 10.0f) % 10,
-                   (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-                   (long)diff, (u16)(diff * 10.0f) % 10,
-                   (long)move, (u16)(move * 10.0f) % 10,
-                   (u16)g_pos_stable_cnt));
-#endif
             g_pos_run_act = 0;
             Motor_StopAt(g_pos_target);
             EnQueue(&event_queue, EVENT_RUN_COMPLETE);

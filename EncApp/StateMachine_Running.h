@@ -9,6 +9,7 @@
 #define RUN_MODE_STOP   3   /* 停止：大正方形 + 暂停三角，无标题 */
 
 void Running_Entry(void);            /* 进入 Running：按模式画界面 */
+void Running_Reset(void);
 
 AppState_t Running_OnReturn(void);     /* 停止：切停止界面（不切回主界面） */
 AppState_t Running_OnComplete(void); /* 电机到位：回主界面 */
