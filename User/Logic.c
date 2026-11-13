@@ -53,7 +53,6 @@ static void EncoderApp_Run(void)
     }
 
     SM_Poll();
-    Motor_JogPoll();
 }
 
 /**

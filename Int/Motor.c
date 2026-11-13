@@ -61,13 +61,6 @@ static u8  g_freq_jog_phase;
 static u16 g_freq_jog_tick;
 static u8  g_freq_jog_buf[4];
 
-/* ---- 点动状态（位置模式 ±360°） ---- */
-static u8  g_jog_act;      /* 1=点动进行中 */
-static u8  g_jog_phase;    /* 0=设模式 1=写目标 2=重发目标 */
-static u8  g_jog_dir;      /* MOTOR_JOG_UP/DN */
-static u16 g_jog_tick;
-static u8  g_jog_buf[8];   /* 速度+位置 8 字节 */
-
 /**
  * @brief CRC8 校验
  */
@@ -289,11 +282,6 @@ void Motor_Init(void)
 
     /* 使能 UART2 接收中断 */
     IE2 |= 0x01;
-		
-		g_jog_act   = 0;
-    g_jog_phase = 0;
-    g_jog_dir   = 0;
-    g_jog_tick  = 0;
 }
 
 /**
@@ -328,74 +316,6 @@ void Motor_StopAt(float target_deg)
     Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
     delay_ms(50);
     Motor_WriteReg(REG_TARGET_SPEED, 8, buf);
-}
-
-/**
- * @brief 点动启动（频率模式待确认，暂时用位置模式代替）
- */
-void Motor_JogStart(u8 dir)
-{
-    g_jog_act   = 0;
-    g_jog_phase = 0;
-
-    if (dir == MOTOR_JOG_STOP)
-    {
-        Motor_Stop();
-        return;
-    }
-
-    g_jog_dir  = dir;
-    g_jog_tick = SysTick_GetTick();
-    g_jog_act  = 1;
-}
-
-/**
- * @brief 主循环每圈调用，推进点动（暂时用的位置模式）
- */
-void Motor_JogPoll(void)
-{
-    float spd, cur;
-
-    if (!g_jog_act)
-        return;
-
-    switch (g_jog_phase)
-    {
-    case 0:
-        Motor_SetMode(MODE_POSITION);
-        g_jog_tick  = SysTick_GetTick();
-        g_jog_phase = 1;
-        break;
-
-    case 1:
-        if ((u16)(SysTick_GetTick() - g_jog_tick) < 50)
-            break;
-
-        spd = (g_jog_dir == MOTOR_JOG_UP) ? 50.0f : -50.0f;
-        if (g_motor_rev)
-            spd = -spd;   /* 反向安装：方向镜像 */
-
-        if (!Motor_GetPosition(&cur))
-            cur = 0.0f;
-
-        Motor_FloatToLittle(g_jog_buf + 0, spd);
-        Motor_FloatToLittle(g_jog_buf + 4, (spd > 0.0f) ?
-                            (cur + 360.0f) : (cur - 360.0f));
-
-        Motor_WriteReg(REG_TARGET_SPEED, 8, g_jog_buf);
-        g_jog_tick  = SysTick_GetTick();
-        g_jog_phase = 2;
-        break;
-
-    case 2:
-        if ((u16)(SysTick_GetTick() - g_jog_tick) < 100)
-            break;
-
-        Motor_WriteReg(REG_TARGET_SPEED, 8, g_jog_buf);
-        g_jog_act   = 0;
-        g_jog_phase = 0;
-        break;
-    }
 }
 
 /**

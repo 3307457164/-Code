@@ -17,7 +17,7 @@ static u16 g_warn_tick;   /* 警告显示计数 */
 static u8 LCanRun(void)
 {
     /* 门高和上下行程标定完成才允许运行 */
-    if (g_limit_door_height_cm == 0)
+    if (g_limit_door_height_cm < 50 || g_limit_door_height_cm > 999)
         return 0;
     if (g_limit_slow_up_total_ms == 0 || g_limit_slow_dn_total_ms == 0)
         return 0;
@@ -55,18 +55,16 @@ static void LWarn_Draw(void)
 {
     OLED_Clear();
     OLED_ShowImage(48, 0, 32, 32, WarningIcon);
-
     if (g_lang_cn)
     {
-        OLED_ShowString(0, 32, (char *)"请先设置门高标定", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"长按确认进设置", OLED_8X16);
+        OLED_ShowString(8, 32, (char *)"请设置门高行程", OLED_8X16);
+        OLED_ShowString(8, 48, (char *)"长按确认进设置", OLED_8X16);
     }
     else
     {
-        OLED_ShowString(0, 32, (char *)"Set door height", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"Hold OK Setup", OLED_8X16);
+        OLED_ShowString(12, 32, (char *)"Set Ht/Travel", OLED_8X16);
+        OLED_ShowString(12, 48, (char *)"Hold OK Setup", OLED_8X16);
     }
-
     OLED_UpdateArea(0, 0, 128, 64);
 }
 
@@ -75,8 +73,15 @@ static void LWarn_Draw(void)
  */
 void LWork_Entry(void)
 {
-    g_warn_show = 0;
     g_warn_tick = 0;
+    if (!LCanRun())
+    {
+        g_warn_show = 1;
+        LWarn_Draw();
+        return;
+    }
+
+    g_warn_show = 0;
     LWork_DrawMain();
 }
 
@@ -86,6 +91,9 @@ void LWork_Entry(void)
 void LWork_Tick(void)
 {
     if (!g_warn_show)
+        return;
+
+    if (!LCanRun())
         return;
 
     if (++g_warn_tick >= LWARN_TICKS)

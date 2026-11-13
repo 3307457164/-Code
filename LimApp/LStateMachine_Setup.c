@@ -21,8 +21,8 @@ extern u8 g_lang_cn;
 #define LSETUP_EDIT_TURN    4
 
 /* 菜单索引：新增项目时只改这里和菜单表 */
-#define LSETUP_ITEM_RUN_SPD      2
-#define LSETUP_ITEM_JOG          3
+#define LSETUP_ITEM_JOG          2
+#define LSETUP_ITEM_RUN_SPD      3
 #define LSETUP_ITEM_TRAVEL       4
 #define LSETUP_ITEM_UP_SLOW_CM   5
 #define LSETUP_ITEM_DN_SLOW_CM   6
@@ -46,8 +46,8 @@ typedef struct {
 static const LSetupItem_t code g_lsetup_menu[] = {
     {"门高",         "DoorH",      LSETUP_EDIT_HEIGHT},
     {"切换电机转向", "Turn Switch", LSETUP_EDIT_TURN},
-    {"运行速度",     "RunSpd",     LSETUP_EDIT_SPEED},
     {"电机点动",     "Jog Motor",  LSETUP_EDIT_NONE},
+    {"整体运行速度", "RunSpd",     LSETUP_EDIT_SPEED},
     {"行程标定",     "TravelCal",  LSETUP_EDIT_NONE},
     {"上缓行距离",   "UpSlowDist", LSETUP_EDIT_DIST},
     {"下缓行距离",   "DnSlowDist", LSETUP_EDIT_DIST},
@@ -66,6 +66,7 @@ static u16 g_lsetup_save_tick; /* 保存提示计数 */
 static u8  g_edit_type;
 static u8  g_lsetup_keep_index; /* 1=从记忆/配对返回保留菜单位置 */
 static u8  g_lsetup_reset;        /* 1=恢复出厂确认界面 */
+static u8  g_lsetup_exit;         /* 1=未保存退出确认界面 */
 
 /* 待保存限位参数：长按确认前不参与 Work/Running */
 static u16 g_pend_limit_door_height_cm;
@@ -610,6 +611,7 @@ void LSetup_Entry(void)
     g_lsetup_mode  = 0;
     g_lsetup_lang  = 0;
     g_lsetup_reset = 0;
+    g_lsetup_exit = 0;
     g_lsetup_turn = 0;
     g_lsetup_save_show = 0;
     g_lsetup_save_tick = 0;
@@ -662,12 +664,41 @@ static void LSetup_ResetFactory(void)
     Eeprom_SoftReset();                      /* 重启进首次模式选择 */
 }
 
+static u8 LSetup_HasPending(void)
+{
+    if (g_pend_limit_door_height_cm != g_limit_door_height_cm) return 1;
+    if (g_pend_motor_rev != g_motor_rev) return 1;
+    if (g_pend_limit_run_spd != g_limit_run_spd) return 1;
+    if (g_pend_limit_slow_up_spd != g_limit_slow_up_spd) return 1;
+    if (g_pend_limit_slow_dn_spd != g_limit_slow_dn_spd) return 1;
+    if (g_pend_limit_slow_up_cm != g_limit_slow_up_cm) return 1;
+    if (g_pend_limit_slow_dn_cm != g_limit_slow_dn_cm) return 1;
+    return 0;
+}
+
+static void LSetup_DrawExitPrompt(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(0, 16, (char *)"有修改未保存", OLED_8X16);
+        OLED_ShowString(0, 32, (char *)"长按确认保存", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"返回键直接退出", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(0, 16, (char *)"Unsaved changes", OLED_8X16);
+        OLED_ShowString(0, 32, (char *)"Hold OK to save", OLED_8X16);
+        OLED_ShowString(0, 48, (char *)"Back: discard", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
 /**
  * @brief 设置界面心跳：保存提示倒计时 + 滚轮动画
  */
 void LSetup_Tick(void)
 {
-    if (g_lsetup_turn)
+    if (g_lsetup_turn || g_lsetup_exit)
         return;
 
     if (g_lsetup_save_show)
@@ -701,7 +732,7 @@ LSM_State_t LSetup_OnKeyUp(void)
         return LSM_STATE_SETUP;
     }
 
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
@@ -728,7 +759,7 @@ LSM_State_t LSetup_OnKeyDown(void)
         return LSM_STATE_SETUP;
     }
 
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
@@ -748,7 +779,7 @@ LSM_State_t LSetup_OnKeyDown(void)
  */
 LSM_State_t LSetup_OnKeyUpLong(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -762,7 +793,7 @@ LSM_State_t LSetup_OnKeyUpLong(void)
  */
 LSM_State_t LSetup_OnKeyDownLong(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -776,7 +807,7 @@ LSM_State_t LSetup_OnKeyDownLong(void)
  */
 LSM_State_t LSetup_OnKeyUpPress(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn || g_lsetup_mode != 1)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn || g_lsetup_mode != 1)
         return LSM_STATE_SETUP;
 
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -790,7 +821,7 @@ LSM_State_t LSetup_OnKeyUpPress(void)
  */
 LSM_State_t LSetup_OnKeyDownPress(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn || g_lsetup_mode != 1)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn || g_lsetup_mode != 1)
         return LSM_STATE_SETUP;
 
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -810,6 +841,9 @@ LSM_State_t LSetup_OnConfirm(void)
         return LSM_STATE_SETUP;   /* 短按无效，防误触 */
 
     if (g_lsetup_turn)
+        return LSM_STATE_SETUP;
+
+    if (g_lsetup_exit)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_lang)
@@ -870,7 +904,16 @@ LSM_State_t LSetup_OnConfirmLong(void)
         return LSM_STATE_SETUP;   /* 实际不会返回 */
     }
 
-    if (g_lsetup_lang || g_lsetup_turn || g_lsetup_mode == 1)
+    if (g_lsetup_exit)
+    {
+        LSetup_CommitPending();
+        Param_Save();
+        g_lsetup_exit = 0;
+        g_lsetup_mode = 0;
+        return LSM_STATE_WORK;
+    }
+
+    if (g_lsetup_lang || g_lsetup_turn || g_lsetup_exit || g_lsetup_mode == 1)
         return LSM_STATE_SETUP;
 
     LSetup_CommitPending();
@@ -886,6 +929,13 @@ LSM_State_t LSetup_OnConfirmLong(void)
  */
 LSM_State_t LSetup_OnBack(void)
 {
+    if (g_lsetup_exit)
+    {
+        g_lsetup_exit = 0;
+        g_lsetup_mode = 0;
+        return LSM_STATE_WORK;
+    }
+
     if (g_lsetup_turn)
     {
         g_lsetup_turn = 0;
@@ -914,5 +964,13 @@ LSM_State_t LSetup_OnBack(void)
         LSetup_DrawMenu();
         return LSM_STATE_SETUP;
     }
+
+    if (LSetup_HasPending())
+    {
+        g_lsetup_exit = 1;
+        LSetup_DrawExitPrompt();
+        return LSM_STATE_SETUP;
+    }
+
     return LSM_STATE_WORK;
 }

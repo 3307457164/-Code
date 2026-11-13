@@ -32,7 +32,7 @@ u8 g_motor_rev    = 0;   /* 1=反向安装(左装) */
 u8 g_enc_lim_up_set = 0;  /* 编码器上限位角度已设过（持久化） */
 u8 g_enc_lim_dn_set = 0;  /* 编码器下限位角度已设过（持久化） */
 
-u16 g_limit_door_height_cm = 0;
+u16 g_limit_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 u16 g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
 u16 g_limit_slow_dn_cm     = DEFAULT_SLOW_DIST;
 u8  g_limit_run_spd        = 60;
@@ -209,7 +209,7 @@ void Param_Load(void)
         g_enc_lim_up_set = 0;
         g_enc_lim_dn_set = 0;
 
-        g_limit_door_height_cm = 0;
+        g_limit_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
         g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
         g_limit_slow_dn_cm     = DEFAULT_SLOW_DIST;
         g_limit_run_spd        = 60;
@@ -276,8 +276,8 @@ void Param_Load(void)
     if (g_limit_slow_dn_freq == 0 || g_limit_slow_dn_freq > 100)
         g_limit_slow_dn_freq = 50;
 
-    if (g_limit_door_height_cm > 999)
-        g_limit_door_height_cm = 0;
+    if (g_limit_door_height_cm < 50 || g_limit_door_height_cm > 999)
+        g_limit_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
     if (g_limit_slow_up_cm < DEFAULT_SLOW_DIST)
         g_limit_slow_up_cm = DEFAULT_SLOW_DIST;
     else if (g_limit_slow_up_cm > 100)

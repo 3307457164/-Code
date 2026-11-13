@@ -31,11 +31,6 @@
 #define MODE_FREQ      1 //频率模式
 #define MODE_POSITION  7 //位置模式
 
-/* ---- 点动方向 ---- */
-#define MOTOR_JOG_STOP  0
-#define MOTOR_JOG_UP    1
-#define MOTOR_JOG_DN    2
-
 /* ---- 响应超时 (ms) ---- */
 #define MOTOR_RESP_TIMEOUT       50
 #define MOTOR_ASYNC_DRAIN_MS     15
@@ -59,8 +54,6 @@ u8   Motor_AsyncPollStatus(u16 *status);//主循环调用,完成异步限位读取
 void Motor_FreqJogStart(float freq_hz);//按键点动：非阻塞启动频率输出
 void Motor_FreqJogCancel(void);//取消尚未完成的频率点动命令
 void Motor_FreqJogPoll(void);//主循环推进频率点动命令
-void Motor_JogStart(u8 dir);
-void Motor_JogPoll(void);
 void Motor_UpdateTarget(float speed_hz, float pos_deg);   /* 中途更新速度+目标 */
 void Motor_RunFreq(float freq_hz);/*频率模式运行函数*/
 void Motor_StopFreq(void);/*频率模式停止函数*/
