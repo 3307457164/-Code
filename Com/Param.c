@@ -33,8 +33,8 @@ u8 g_enc_lim_up_set = 0;  /* 编码器上限位角度已设过（持久化） */
 u8 g_enc_lim_dn_set = 0;  /* 编码器下限位角度已设过（持久化） */
 
 u16 g_limit_door_height_cm = 0;
-u16 g_limit_slow_up_cm     = 0;
-u16 g_limit_slow_dn_cm     = 0;
+u16 g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
+u16 g_limit_slow_dn_cm     = DEFAULT_SLOW_DIST;
 u8  g_limit_run_spd        = 60;
 u8  g_limit_slow_up_spd    = 30;
 u8  g_limit_slow_dn_spd    = 30;
@@ -87,6 +87,23 @@ float Param_AngleView(float raw)
 u8 Param_LimCalibrated(void)
 {
     return (g_enc_lim_up_set && g_enc_lim_dn_set) ? 1 : 0;
+}
+/**
+ * @brief Set motor direction and invalidate old travel calibration.
+ */
+void Param_SetMotorDir(u8 rev)
+{
+    rev = rev ? 1 : 0;
+    if (g_motor_rev == rev)
+        return;
+
+    g_motor_rev = rev;
+    g_enc_lim_up_set = 0;
+    g_enc_lim_dn_set = 0;
+    g_limit_slow_up_total_ms = 0;
+    g_limit_slow_dn_total_ms = 0;
+    g_limit_slow_up_ratio = 0;
+    g_limit_slow_dn_ratio = 0;
 }
 /*对需要存储的数据做一个校验字节 上电取出数据的时候的时候会再算一遍再和存储的校验数据比对*/
 static u8 Param_Xor(const u8 *b, u8 len)
@@ -193,8 +210,8 @@ void Param_Load(void)
         g_enc_lim_dn_set = 0;
 
         g_limit_door_height_cm = 0;
-        g_limit_slow_up_cm     = 0;
-        g_limit_slow_dn_cm     = 0;
+        g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
+        g_limit_slow_dn_cm     = DEFAULT_SLOW_DIST;
         g_limit_run_spd        = 60;
         g_limit_slow_up_spd    = 30;
         g_limit_slow_dn_spd    = 30;
@@ -219,8 +236,8 @@ void Param_Load(void)
 
     g_slow_up_spd  = (b[10] == 0) ? DEFAULT_SLOW_SPD  : b[10];
     g_slow_dn_spd  = (b[11] == 0) ? DEFAULT_SLOW_SPD  : b[11];
-    g_slow_up_dist = (b[12] == 0) ? DEFAULT_SLOW_DIST : b[12];
-    g_slow_dn_dist = (b[13] == 0) ? DEFAULT_SLOW_DIST : b[13];
+    g_slow_up_dist = (b[12] < 20) ? DEFAULT_SLOW_DIST : ((b[12] > 100) ? 100 : b[12]);
+    g_slow_dn_dist = (b[13] < 20) ? DEFAULT_SLOW_DIST : ((b[13] > 100) ? 100 : b[13]);
     g_run_spd      = (b[14] == 0) ? DEFAULT_RUN_SPD   : b[14];
 
     g_door_height_cm = (u16)b[15] | ((u16)b[16] << 8);
@@ -261,10 +278,14 @@ void Param_Load(void)
 
     if (g_limit_door_height_cm > 999)
         g_limit_door_height_cm = 0;
-    if (g_limit_slow_up_cm > 999)
-        g_limit_slow_up_cm = 0;
-    if (g_limit_slow_dn_cm > 999)
-        g_limit_slow_dn_cm = 0;
+    if (g_limit_slow_up_cm < DEFAULT_SLOW_DIST)
+        g_limit_slow_up_cm = DEFAULT_SLOW_DIST;
+    else if (g_limit_slow_up_cm > 100)
+        g_limit_slow_up_cm = 100;
+    if (g_limit_slow_dn_cm < DEFAULT_SLOW_DIST)
+        g_limit_slow_dn_cm = DEFAULT_SLOW_DIST;
+    else if (g_limit_slow_dn_cm > 100)
+        g_limit_slow_dn_cm = 100;
 
     if (g_limit_run_spd == 0 || g_limit_run_spd > 100)
         g_limit_run_spd = 60;

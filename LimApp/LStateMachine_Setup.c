@@ -1,6 +1,7 @@
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Learn.h"
 #include "LStateMachine_Memory.h"
+#include "LStateMachine_Jog.h"
 #include "OLED.h"
 #include "Param.h"
 #include "Eeprom.h"
@@ -8,7 +9,7 @@
 
 extern u8 g_lang_cn;
 
-#define LSETUP_ITEM_SIZE  10
+#define LSETUP_ITEM_SIZE  12
 #define LSETUP_PAGE_SIZE  3
 #define LSETUP_ROW_H      16
 #define LSETUP_LIST_Y     16
@@ -16,11 +17,25 @@ extern u8 g_lang_cn;
 #define LSETUP_EDIT_NONE    0
 #define LSETUP_EDIT_HEIGHT  1
 #define LSETUP_EDIT_SPEED   2
-#define LSETUP_EDIT_SLOW_CM 3
+#define LSETUP_EDIT_DIST     3
+#define LSETUP_EDIT_TURN    4
+
+/* 菜单索引：新增项目时只改这里和菜单表 */
+#define LSETUP_ITEM_RUN_SPD      2
+#define LSETUP_ITEM_JOG          3
+#define LSETUP_ITEM_TRAVEL       4
+#define LSETUP_ITEM_UP_SLOW_CM   5
+#define LSETUP_ITEM_DN_SLOW_CM   6
+#define LSETUP_ITEM_UP_SLOW_SPD  7
+#define LSETUP_ITEM_DN_SLOW_SPD  8
+#define LSETUP_ITEM_REMOTE       9
+#define LSETUP_ITEM_LANG         10
+#define LSETUP_ITEM_RESET        11
 
 #define LSETUP_HEIGHT_MIN   50
 #define LSETUP_HEIGHT_MAX   999
 #define LSETUP_SPEED_MAX_INDEX 8
+#define LSETUP_DIST_MAX_INDEX  11
 
 typedef struct {
     const char *name_cn;
@@ -30,10 +45,12 @@ typedef struct {
 
 static const LSetupItem_t code g_lsetup_menu[] = {
     {"门高",         "DoorH",      LSETUP_EDIT_HEIGHT},
+    {"切换电机转向", "Turn Switch", LSETUP_EDIT_TURN},
     {"运行速度",     "RunSpd",     LSETUP_EDIT_SPEED},
+    {"电机点动",     "Jog Motor",  LSETUP_EDIT_NONE},
     {"行程标定",     "TravelCal",  LSETUP_EDIT_NONE},
-    {"上缓行高度",   "UpSlowH",    LSETUP_EDIT_SLOW_CM},
-    {"下缓行高度",   "DnSlowH",    LSETUP_EDIT_SLOW_CM},
+    {"上缓行距离",   "UpSlowDist", LSETUP_EDIT_DIST},
+    {"下缓行距离",   "DnSlowDist", LSETUP_EDIT_DIST},
     {"上缓行速度",   "UpSlowSpd",  LSETUP_EDIT_SPEED},
     {"下缓行速度",   "DnSlowSpd",  LSETUP_EDIT_SPEED},
     {"遥控配对",     "RemotePair", LSETUP_EDIT_NONE},
@@ -57,9 +74,12 @@ static u8  g_pend_limit_slow_up_spd;
 static u8  g_pend_limit_slow_dn_spd;
 static u16 g_pend_limit_slow_up_cm;
 static u16 g_pend_limit_slow_dn_cm;
+static u8  g_pend_motor_rev;
+static u8  g_lsetup_turn;
 
-/* ---- 速度滚轮状态 ---- */
+/* ---- 滚轮编辑状态（速度/距离） ---- */
 static const u8 code g_tbl_speed[] = {20,30,40,50,60,70,80,90,100};
+static const u8 code g_tbl_dist[]  = {20,25,30,35,40,45,50,60,70,80,90,100};
 static const u8 code *g_edit_tbl;
 static u8   g_edit_tbl_max;
 static u8   g_edit_unit;
@@ -74,8 +94,7 @@ static u8 xdata g_txt_bmp[80];
 
 /* ---- 门高编辑状态 ---- */
 static u16 g_height_val;
-static u16 g_slow_cm_val;   /* 上/下缓行高度编辑值 */
-static u8  g_slow_cm_up;    /* 1=编辑上缓行 0=编辑下缓行 */
+
 
 static const char *LSetup_ItemName(u8 idx)
 {
@@ -85,9 +104,34 @@ static const char *LSetup_ItemName(u8 idx)
 /**
  * @brief 画 Setup 菜单
  */
+/**
+ * @brief 计算 OLED 文本宽度：中文 16px，ASCII 8px。
+ */
+static u8 LSetup_TextWidth(const char *str)
+{
+    u8 w = 0;
+    u8 c;
+
+    while (*str)
+    {
+        c = (u8)*str;
+        if (c >= 0xA1)
+        {
+            w += 16;
+            str += 2;
+        }
+        else
+        {
+            w += 8;
+            str++;
+        }
+    }
+    return w;
+}
+
 static void LSetup_DrawMenu(void)
 {
-    u8 i, idx, y;
+    u8 i, idx, y, w, x;
 
     OLED_Clear();
     OLED_ShowImage(0, 0, 16, 16, GearIcon);
@@ -99,7 +143,9 @@ static void LSetup_DrawMenu(void)
         if (idx >= LSETUP_ITEM_SIZE)
             break;
         y = LSETUP_LIST_Y + i * LSETUP_ROW_H;
-        OLED_ShowString(16, y, (char *)LSetup_ItemName(idx), OLED_8X16);
+        w = LSetup_TextWidth((char *)LSetup_ItemName(idx));
+        x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+        OLED_ShowString(x, y, (char *)LSetup_ItemName(idx), OLED_8X16);
     }
 
     y = (u8)(LSETUP_LIST_Y + (g_lsetup_index % LSETUP_PAGE_SIZE) * LSETUP_ROW_H);
@@ -137,8 +183,28 @@ static void LSetup_DrawLang(void)
 }
 
 /**
- * @brief 速度转字符串 "50Hz"
+ * @brief 数值转字符串 "50Hz" / "30cm"
  */
+static void LSetup_DrawTurn(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(16, 0, (char *)"切换电机转向", OLED_8X16);
+        OLED_ShowString(48, 16, (char *)(g_pend_motor_rev ? "逆转" : "顺转"), OLED_8X16);
+        OLED_ShowString(28, 32, (char *)"上键:顺转", OLED_8X16);
+        OLED_ShowString(28, 48, (char *)"下键:逆转", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(20, 0, (char *)"Turn Switch", OLED_8X16);
+        OLED_ShowString(52, 16, (char *)(g_pend_motor_rev ? "REV" : "FWD"), OLED_8X16);
+        OLED_ShowString(40, 32, (char *)"Up:FWD", OLED_8X16);
+        OLED_ShowString(40, 48, (char *)"Dn:REV", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
 static void LSpeedToStr(u8 v)
 {
     u8 i = 0;
@@ -211,7 +277,7 @@ static void LDrawTextClip(u8 x, int16 yy, u8 w, u8 h)
 }
 
 /**
- * @brief 速度静态界面
+ * @brief 滚轮静态界面
  */
 static void LSpeed_Draw(void)
 {
@@ -235,7 +301,7 @@ static void LSpeed_Draw(void)
 }
 
 /**
- * @brief 速度滚动动画帧
+ * @brief 滚轮滚动动画帧
  */
 static void LSpeed_DrawRoll(void)
 {
@@ -316,31 +382,57 @@ static void LSpeed_RollTick(void)
 }
 
 /**
- * @brief 速度滚轮初始化
+ * @brief 滚轮编辑初始化
  */
 static void LSpeed_WheelInit(void)
 {
     u16 val = 0;
+    u16 maxv;
     u8  i;
 
-    g_edit_tbl     = g_tbl_speed;
-    g_edit_tbl_max = LSETUP_SPEED_MAX_INDEX;
-    g_edit_unit    = 0;
+    if (g_lsetup_index == LSETUP_ITEM_UP_SLOW_CM ||
+        g_lsetup_index == LSETUP_ITEM_DN_SLOW_CM)
+    {
+        g_edit_tbl     = g_tbl_dist;
+        g_edit_tbl_max = LSETUP_DIST_MAX_INDEX;
+        g_edit_unit    = 1;
 
-    if (g_lsetup_index == 1)
-    {
-        g_pend_limit_run_spd = g_limit_run_spd;
-        val = g_pend_limit_run_spd;
-    }
-    else if (g_lsetup_index == 5)
-    {
-        g_pend_limit_slow_up_spd = g_limit_slow_up_spd;
-        val = g_pend_limit_slow_up_spd;
+        if (g_lsetup_index == LSETUP_ITEM_UP_SLOW_CM)
+        {
+            g_pend_limit_slow_up_cm = g_limit_slow_up_cm;
+            val = g_pend_limit_slow_up_cm;
+        }
+        else
+        {
+            g_pend_limit_slow_dn_cm = g_limit_slow_dn_cm;
+            val = g_pend_limit_slow_dn_cm;
+        }
+
+        maxv = (g_pend_limit_door_height_cm > 0) ? g_pend_limit_door_height_cm : 999u;
+        while (g_edit_tbl_max > 0 && g_edit_tbl[g_edit_tbl_max] > maxv)
+            g_edit_tbl_max--;
     }
     else
     {
-        g_pend_limit_slow_dn_spd = g_limit_slow_dn_spd;
-        val = g_pend_limit_slow_dn_spd;
+        g_edit_tbl     = g_tbl_speed;
+        g_edit_tbl_max = LSETUP_SPEED_MAX_INDEX;
+        g_edit_unit    = 0;
+
+        if (g_lsetup_index == LSETUP_ITEM_RUN_SPD)
+        {
+            g_pend_limit_run_spd = g_limit_run_spd;
+            val = g_pend_limit_run_spd;
+        }
+        else if (g_lsetup_index == LSETUP_ITEM_UP_SLOW_SPD)
+        {
+            g_pend_limit_slow_up_spd = g_limit_slow_up_spd;
+            val = g_pend_limit_slow_up_spd;
+        }
+        else
+        {
+            g_pend_limit_slow_dn_spd = g_limit_slow_dn_spd;
+            val = g_pend_limit_slow_dn_spd;
+        }
     }
 
     g_spd_index = 0;
@@ -355,7 +447,6 @@ static void LSpeed_WheelInit(void)
     g_spd_dir     = 1;
     g_spd_pending = 0;
 }
-
 /**
  * @brief 门高编辑初始化
  */
@@ -411,72 +502,6 @@ static void LHeight_Step(int8 dir)
 }
 
 /**
- * @brief 缓行高度编辑初始化
- */
-static void LSlowCm_Init(u8 up)
-{
-    u16 maxv;
-
-    g_slow_cm_up = up;
-    if (up)
-    {
-        g_pend_limit_slow_up_cm = g_limit_slow_up_cm;
-        g_slow_cm_val = g_pend_limit_slow_up_cm;
-    }
-    else
-    {
-        g_pend_limit_slow_dn_cm = g_limit_slow_dn_cm;
-        g_slow_cm_val = g_pend_limit_slow_dn_cm;
-    }
-
-    maxv = (g_pend_limit_door_height_cm > 0) ? g_pend_limit_door_height_cm : 999u;
-    if (g_slow_cm_val > maxv)
-        g_slow_cm_val = maxv;
-}
-
-/**
- * @brief 画缓行高度编辑界面
- */
-static void LSlowCm_Draw(void)
-{
-    OLED_Clear();
-    OLED_ShowString(0, 0, (char *)(g_slow_cm_up ? (g_lang_cn ? "上缓行:" : "UpSlow:") : (g_lang_cn ? "下缓行:" : "DnSlow:")), OLED_8X16);
-    OLED_ShowNum(44, 24, g_slow_cm_val, 3, OLED_8X16);
-    OLED_ShowString(68, 24, "cm", OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
-}
-
-/**
- * @brief 缓行高度步进（0 ~ 门高）
- */
-static void LSlowCm_Step(int8 dir)
-{
-    u16 v = g_slow_cm_val;
-    u16 maxv = (g_pend_limit_door_height_cm > 0) ? g_pend_limit_door_height_cm : 999u;
-
-    if (dir > 0)
-    {
-        if (v < maxv)
-            v++;
-    }
-    else
-    {
-        if (v > 0)
-            v--;
-    }
-
-    if (v == g_slow_cm_val)
-        return;
-
-    g_slow_cm_val = v;
-
-    OLED_ClearArea(44, 24, 40, 16);
-    OLED_ShowNum(44, 24, g_slow_cm_val, 3, OLED_8X16);
-    OLED_ShowString(68, 24, "cm", OLED_8X16);
-    OLED_UpdateArea(44, 24, 40, 16);
-}
-
-/**
  * @brief 把当前编辑值写回参数并保存
  */
 static void LSetup_CommitValue(void)
@@ -489,25 +514,27 @@ static void LSetup_CommitValue(void)
     {
         u8 val = g_edit_tbl[g_spd_index];
 
-        if (g_lsetup_index == 1)
+        if (g_lsetup_index == LSETUP_ITEM_RUN_SPD)
             g_pend_limit_run_spd = val;
-        else if (g_lsetup_index == 5)
+        else if (g_lsetup_index == LSETUP_ITEM_UP_SLOW_SPD)
             g_pend_limit_slow_up_spd = val;
         else
             g_pend_limit_slow_dn_spd = val;
     }
-    else if (g_edit_type == LSETUP_EDIT_SLOW_CM)
+    else if (g_edit_type == LSETUP_EDIT_DIST)
     {
-        if (g_slow_cm_up)
-            g_pend_limit_slow_up_cm = g_slow_cm_val;
+        u8 val = g_edit_tbl[g_spd_index];
+
+        if (g_lsetup_index == LSETUP_ITEM_UP_SLOW_CM)
+            g_pend_limit_slow_up_cm = val;
         else
-            g_pend_limit_slow_dn_cm = g_slow_cm_val;
+            g_pend_limit_slow_dn_cm = val;
     }
 }
 
 /**
- * @brief 由缓行高度(cm)和门高换算缓行比例
- * @note  上缓行=离底部高度；下缓行=离底部高度，换算成从顶部算的比例
+ * @brief 由缓行距离(cm)和门高换算缓行比例
+ * @note  上缓行=离底部距离；下缓行=离底部距离，换算成从顶部算的比例
  */
 static void LSetup_RefreshSlowRatios(void)
 {
@@ -536,12 +563,14 @@ static void LSetup_RefreshSlowRatios(void)
  */
 static void LSetup_CommitPending(void)
 {
+    Param_SetMotorDir(g_pend_motor_rev);
     g_limit_door_height_cm = g_pend_limit_door_height_cm;
     g_limit_run_spd        = g_pend_limit_run_spd;
     g_limit_slow_up_spd    = g_pend_limit_slow_up_spd;
     g_limit_slow_dn_spd    = g_pend_limit_slow_dn_spd;
     g_limit_slow_up_cm     = g_pend_limit_slow_up_cm;
     g_limit_slow_dn_cm     = g_pend_limit_slow_dn_cm;
+    g_pend_motor_rev       = g_motor_rev;
     LSetup_RefreshSlowRatios();
 }
 
@@ -558,17 +587,13 @@ static void LSetup_EnterEdit(void)
         LHeight_Init();
         LHeight_Draw();
     }
-    else if (g_edit_type == LSETUP_EDIT_SPEED)
+    else if (g_edit_type == LSETUP_EDIT_SPEED ||
+             g_edit_type == LSETUP_EDIT_DIST)
     {
         LSpeed_WheelInit();
         OLED_Clear();
         OLED_UpdateArea(0, 0, 128, 64);
         LSpeed_Draw();
-    }
-    else if (g_edit_type == LSETUP_EDIT_SLOW_CM)
-    {
-        LSlowCm_Init(g_lsetup_index == 3);
-        LSlowCm_Draw();
     }
 }
 
@@ -585,6 +610,7 @@ void LSetup_Entry(void)
     g_lsetup_mode  = 0;
     g_lsetup_lang  = 0;
     g_lsetup_reset = 0;
+    g_lsetup_turn = 0;
     g_lsetup_save_show = 0;
     g_lsetup_save_tick = 0;
 
@@ -594,6 +620,7 @@ void LSetup_Entry(void)
     g_pend_limit_slow_dn_spd    = g_limit_slow_dn_spd;
     g_pend_limit_slow_up_cm     = g_limit_slow_up_cm;
     g_pend_limit_slow_dn_cm     = g_limit_slow_dn_cm;
+    g_pend_motor_rev            = g_motor_rev;
 
     LSetup_DrawMenu();
 }
@@ -636,10 +663,13 @@ static void LSetup_ResetFactory(void)
 }
 
 /**
- * @brief 设置界面心跳：保存提示倒计时 + 速度滚轮动画
+ * @brief 设置界面心跳：保存提示倒计时 + 滚轮动画
  */
 void LSetup_Tick(void)
 {
+    if (g_lsetup_turn)
+        return;
+
     if (g_lsetup_save_show)
     {
         if (++g_lsetup_save_tick >= 125)
@@ -652,7 +682,7 @@ void LSetup_Tick(void)
     }
 
     if (g_lsetup_mode == 1 &&
-        g_edit_type == LSETUP_EDIT_SPEED &&
+        (g_edit_type == LSETUP_EDIT_SPEED || g_edit_type == LSETUP_EDIT_DIST) &&
         g_spd_act)
     {
         LSpeed_RollTick();
@@ -664,12 +694,19 @@ void LSetup_Tick(void)
  */
 LSM_State_t LSetup_OnKeyUp(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset)
+    if (g_lsetup_turn)
+    {
+        g_pend_motor_rev = 0;
+        LSetup_DrawTurn();
+        return LSM_STATE_SETUP;
+    }
+
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
     {
-        if (g_edit_type == LSETUP_EDIT_SPEED)
+        if (g_edit_type == LSETUP_EDIT_SPEED || g_edit_type == LSETUP_EDIT_DIST)
             LSpeed_RollTo(1);
         return LSM_STATE_SETUP;
     }
@@ -684,12 +721,19 @@ LSM_State_t LSetup_OnKeyUp(void)
  */
 LSM_State_t LSetup_OnKeyDown(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset)
+    if (g_lsetup_turn)
+    {
+        g_pend_motor_rev = 1;
+        LSetup_DrawTurn();
+        return LSM_STATE_SETUP;
+    }
+
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
     {
-        if (g_edit_type == LSETUP_EDIT_SPEED)
+        if (g_edit_type == LSETUP_EDIT_SPEED || g_edit_type == LSETUP_EDIT_DIST)
             LSpeed_RollTo(-1);
         return LSM_STATE_SETUP;
     }
@@ -704,13 +748,11 @@ LSM_State_t LSetup_OnKeyDown(void)
  */
 LSM_State_t LSetup_OnKeyUpLong(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
         LHeight_Step(1);
-    else if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_SLOW_CM)
-        LSlowCm_Step(1);
 
     return LSM_STATE_SETUP;
 }
@@ -720,45 +762,39 @@ LSM_State_t LSetup_OnKeyUpLong(void)
  */
 LSM_State_t LSetup_OnKeyDownLong(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
         LHeight_Step(-1);
-    else if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_SLOW_CM)
-        LSlowCm_Step(-1);
 
     return LSM_STATE_SETUP;
 }
 
 /**
- * @brief 上键按下沿：编辑门高/缓行高度时立即加 1（和编码器一致）
+ * @brief 上键按下沿：编辑门高时立即加 1（和编码器一致）
  */
 LSM_State_t LSetup_OnKeyUpPress(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_mode != 1)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn || g_lsetup_mode != 1)
         return LSM_STATE_SETUP;
 
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
         LHeight_Step(1);
-    else if (g_edit_type == LSETUP_EDIT_SLOW_CM)
-        LSlowCm_Step(1);
 
     return LSM_STATE_SETUP;
 }
 
 /**
- * @brief 下键按下沿：编辑门高/缓行高度时立即减 1（和编码器一致）
+ * @brief 下键按下沿：编辑门高时立即减 1（和编码器一致）
  */
 LSM_State_t LSetup_OnKeyDownPress(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_mode != 1)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_turn || g_lsetup_mode != 1)
         return LSM_STATE_SETUP;
 
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
         LHeight_Step(-1);
-    else if (g_edit_type == LSETUP_EDIT_SLOW_CM)
-        LSlowCm_Step(-1);
 
     return LSM_STATE_SETUP;
 }
@@ -773,6 +809,9 @@ LSM_State_t LSetup_OnConfirm(void)
     if (g_lsetup_reset)
         return LSM_STATE_SETUP;   /* 短按无效，防误触 */
 
+    if (g_lsetup_turn)
+        return LSM_STATE_SETUP;
+
     if (g_lsetup_lang)
     {
         g_lang_cn = !g_lang_cn;
@@ -783,20 +822,30 @@ LSM_State_t LSetup_OnConfirm(void)
     if (g_lsetup_mode == 1)
         return LSM_STATE_SETUP;   /* 编辑中确认不动作，和编码器一致 */
 
-    if (item == 2)   /* 行程标定 */
+    if (item == 1)   /* turn */
+    {
+        g_lsetup_turn = 1;
+        LSetup_DrawTurn();
+        return LSM_STATE_SETUP;
+    }
+
+    if (item == LSETUP_ITEM_JOG)
+        return LSM_STATE_JOG;
+
+    if (item == LSETUP_ITEM_TRAVEL)
         return LSM_STATE_MEMORY;
 
-    if (item == 7)   /* 遥控配对 */
+    if (item == LSETUP_ITEM_REMOTE)
         return LSM_STATE_LEARN;
 
-    if (item == 8)   /* 语言切换 */
+    if (item == LSETUP_ITEM_LANG)
     {
         g_lsetup_lang = 1;
         LSetup_DrawLang();
         return LSM_STATE_SETUP;
     }
 
-    if (item == 9)   /* 恢复出厂 */
+    if (item == LSETUP_ITEM_RESET)
     {
         g_lsetup_reset = 1;
         LSetup_DrawReset();
@@ -821,7 +870,7 @@ LSM_State_t LSetup_OnConfirmLong(void)
         return LSM_STATE_SETUP;   /* 实际不会返回 */
     }
 
-    if (g_lsetup_lang || g_lsetup_mode == 1)
+    if (g_lsetup_lang || g_lsetup_turn || g_lsetup_mode == 1)
         return LSM_STATE_SETUP;
 
     LSetup_CommitPending();
@@ -837,6 +886,13 @@ LSM_State_t LSetup_OnConfirmLong(void)
  */
 LSM_State_t LSetup_OnBack(void)
 {
+    if (g_lsetup_turn)
+    {
+        g_lsetup_turn = 0;
+        LSetup_DrawMenu();
+        return LSM_STATE_SETUP;
+    }
+
     if (g_lsetup_reset)
     {
         g_lsetup_reset = 0;

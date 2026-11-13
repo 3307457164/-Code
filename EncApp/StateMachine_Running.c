@@ -199,11 +199,6 @@ AppState_t Running_StartOpen(void)
     g_pos_range_deg   = range;
     g_pos_switch_deg  = g_pos_slow_deg;
 
-#if APP_LOG_ENABLE
-    APP_LOG(printf("开门 目标=%ld.%u 缓行=%ld.%u\r\n",
-           (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-           (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10));
-#endif
 
     Wtn6170_PlayLang(VOICE_OPEN_DOOR, VOICE_OPEN_DOOR_EN);   /* 开门语音 */
 
@@ -283,11 +278,6 @@ AppState_t Running_StartClose(void)
     g_pos_range_deg   = range;
     g_pos_switch_deg  = g_pos_slow_deg;
 
-#if APP_LOG_ENABLE
-    APP_LOG(printf("关门 目标=%ld.%u 缓行=%ld.%u\r\n",
-           (long)g_pos_target, (u16)(g_pos_target * 10.0f) % 10,
-           (long)g_pos_slow_deg, (u16)(g_pos_slow_deg * 10.0f) % 10));
-#endif
 
     Wtn6170_PlayLang(VOICE_CLOSE_DOOR, VOICE_CLOSE_DOOR_EN); /* 关门语音 */
 

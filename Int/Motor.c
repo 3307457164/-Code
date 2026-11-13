@@ -45,13 +45,21 @@ static float Motor_DirSpd(float spd)
     return g_motor_rev ? -spd : spd;
 }
 
-/* ---- 异步读位置状态 ---- */
-static u8  g_pos_act;
-static u8  g_pos_phase;        /* 0=等排空，1=等应答 */
-static u16 g_pos_tick;
+/* ---- 异步寄存器读取 ---- */
+static u8  g_async_act;
+static u8  g_async_phase;        /* 0=等排空，1=等应答 */
+static u8  g_async_reg;
+static u8  g_async_len;
+static u16 g_async_tick;
 static u16 g_last_write_tick;
-static u16 g_pos_rx_cnt;
-static u16 g_pos_rx_tick;
+static u16 g_async_rx_cnt;
+static u16 g_async_rx_tick;
+
+/* ---- 按键点动频率输出状态 ---- */
+static u8  g_freq_jog_act;
+static u8  g_freq_jog_phase;
+static u16 g_freq_jog_tick;
+static u8  g_freq_jog_buf[4];
 
 /* ---- 点动状态（位置模式 ±360°） ---- */
 static u8  g_jog_act;      /* 1=点动进行中 */
@@ -174,22 +182,7 @@ static u8 Motor_WriteReg(u8 reg, u8 len, u8 *dat)
     u8 frame[16];
     u8 i, crc;
 
-    g_pos_act = 0;
-
-    /* 调试：记录所有"速度+目标位置"成对写入(0x0C~0x13)，用于定位运行中目标被改写 */
-    if (reg == REG_TARGET_SPEED && len == 8)
-    {
-        float dbg_spd = Motor_LittleToFloat(dat);
-        float dbg_pos = Motor_LittleToFloat(dat + 4);
-        u16   dbg_s10, dbg_p10;
-
-        dbg_s10 = (u16)((dbg_spd < 0.0f ? -dbg_spd : dbg_spd) * 10.0f + 0.5f);
-        dbg_p10 = (u16)((dbg_pos < 0.0f ? -dbg_pos : dbg_pos) * 10.0f + 0.5f);
-        APP_LOG(printf("写目标 速度=%s%u.%u 位置=%u.%u\r\n",
-               (dbg_spd < 0.0f) ? "-" : "",
-               (u16)(dbg_s10 / 10u), (u16)(dbg_s10 % 10u),
-               (u16)(dbg_p10 / 10u), (u16)(dbg_p10 % 10u)));
-    }
+    g_async_act = 0;
 
     frame[0] = VFD_ADDR_WRITE;
     frame[1] = reg;
@@ -231,7 +224,7 @@ static u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
     u8 frame[4], resp[32];
     u8 i, rlen;
 
-    g_pos_act = 0;
+    g_async_act = 0;
     Motor_DrainRx();
 
     frame[0] = VFD_ADDR_READ;
@@ -267,11 +260,16 @@ void Motor_Init(void)
 {
     COMx_InitDefine com;
 
-    g_pos_act         = 0;
-    g_pos_phase       = 0;
+    g_async_act       = 0;
+    g_async_phase     = 0;
+    g_async_reg       = 0;
+    g_async_len       = 0;
     g_last_write_tick = 0;
-    g_pos_rx_cnt      = 0;
-    g_pos_rx_tick     = 0;
+    g_async_rx_cnt    = 0;
+    g_async_rx_tick   = 0;
+    g_freq_jog_act    = 0;
+    g_freq_jog_phase  = 0;
+    g_freq_jog_tick   = 0;
 
     com.UART_Mode     = UART_8bit_BRTx;
     com.UART_BaudRate = 9600;
@@ -452,68 +450,81 @@ u8 Motor_GetPosition(float *pos)
     return 1;
 }
 
-/**
- * @brief 启动异步读当前位置
- */
-u8 Motor_AsyncReadPos(void)
+
+/* Start one asynchronous register read. */
+static u8 Motor_AsyncStart(u8 reg, u8 len)
 {
-    if (g_pos_act)
+    if (g_async_act || g_freq_jog_act)
         return 0;
 
-    g_pos_act     = 1;
-    g_pos_phase   = 0;
-    g_pos_tick    = SysTick_GetTick();
-    g_pos_rx_cnt  = 0;
-    g_pos_rx_tick = SysTick_GetTick();
+    g_async_act     = 1;
+    g_async_phase   = 0;
+    g_async_reg     = reg;
+    g_async_len     = len;
+    g_async_tick    = SysTick_GetTick();
+    g_async_rx_cnt  = 0;
+    g_async_rx_tick = SysTick_GetTick();
     return 1;
 }
 
-/**
- * @brief 查询异步读是否进行中
- */
-u8 Motor_AsyncBusy(void)
+
+/* Start asynchronous position read. */
+u8 Motor_AsyncReadPos(void)
 {
-    return g_pos_act;
+    return Motor_AsyncStart(REG_CUR_POSITION, 4);
 }
 
-/**
- * @brief 主循环每圈调用，推进异步读位置
- */
-u8 Motor_AsyncPollPos(float *pos)
+
+/* Start asynchronous limit-status read. */
+u8 Motor_AsyncReadStatus(void)
 {
-    u8 frame[4], dat[4], crc, rx_crc;
+    return Motor_AsyncStart(REG_RUN_STATUS, 2);
+}
+
+
+/* Return nonzero while an asynchronous read is active. */
+u8 Motor_AsyncBusy(void)
+{
+    return g_async_act;
+}
+
+
+/* Advance one asynchronous register read. */
+static u8 Motor_AsyncPoll(u8 reg, u8 *dat)
+{
+    u8 frame[4], crc, rx_crc;
     u8 i, rlen;
     u16 now;
 
-    if (!g_pos_act)
+    if (!g_async_act || g_async_reg != reg)
         return 0;
 
-    /* 阶段0：等写应答排空 + 线路安静后发读帧 */
-    if (g_pos_phase == 0)
+
+    if (g_async_phase == 0)
     {
         now = SysTick_GetTick();
 
-        if ((u16)(now - g_pos_tick) < 5)
+        if ((u16)(now - g_async_tick) < 5)
             return 0;
         if ((u16)(now - g_last_write_tick) < MOTOR_ASYNC_DRAIN_MS)
             return 0;
 
-        if (COM2.RX_Cnt != g_pos_rx_cnt)
+        if (COM2.RX_Cnt != g_async_rx_cnt)
         {
-            g_pos_rx_cnt  = COM2.RX_Cnt;
-            g_pos_rx_tick = now;
+            g_async_rx_cnt  = COM2.RX_Cnt;
+            g_async_rx_tick = now;
         }
-        if (COM2.RX_Cnt > 0 && (u16)(now - g_pos_rx_tick) < MOTOR_ASYNC_IDLE_MS)
+        if (COM2.RX_Cnt > 0 && (u16)(now - g_async_rx_tick) < MOTOR_ASYNC_IDLE_MS)
             return 0;
 
-        g_pos_phase   = 1;
-        g_pos_rx_cnt  = 0;
-        g_pos_rx_tick = now;
-        COM2.RX_Cnt   = 0;
+        g_async_phase   = 1;
+        g_async_rx_cnt  = 0;
+        g_async_rx_tick = now;
+        COM2.RX_Cnt     = 0;
 
         frame[0] = VFD_ADDR_READ;
-        frame[1] = REG_CUR_POSITION;
-        frame[2] = 4;
+        frame[1] = g_async_reg;
+        frame[2] = g_async_len;
         crc = Motor_CRC8(frame, 3);
 
         for (i = 0; i < 3; i++)
@@ -526,28 +537,30 @@ u8 Motor_AsyncPollPos(float *pos)
         while (!(S2CON & 0x02));
         S2CON &= ~0x02;
 
-        g_pos_tick = SysTick_GetTick();
+        g_async_tick = SysTick_GetTick();
         return 0;
     }
 
-    /* 阶段1：等应答收完 */
-    if (COM2.RX_Cnt < 6)
+
+    if (COM2.RX_Cnt < (u16)(g_async_len + 2))
     {
         now = SysTick_GetTick();
 
-        if (COM2.RX_Cnt != g_pos_rx_cnt)
+        if (COM2.RX_Cnt != g_async_rx_cnt)
         {
-            g_pos_rx_cnt  = COM2.RX_Cnt;
-            g_pos_rx_tick = now;
+            g_async_rx_cnt  = COM2.RX_Cnt;
+            g_async_rx_tick = now;
         }
-        if (COM2.RX_Cnt > 0 && (u16)(now - g_pos_rx_tick) >= MOTOR_ASYNC_IDLE_MS)
+        if (COM2.RX_Cnt > 0 && (u16)(now - g_async_rx_tick) >= MOTOR_ASYNC_IDLE_MS)
         {
-            g_pos_act = 0;
+            g_async_act = 0;
             COM2.RX_Cnt = 0;
         }
-        else if ((u16)(now - g_pos_tick) > MOTOR_ASYNC_RESP_TIMEOUT)
+        else if ((u16)(now - g_async_tick) >
+                 ((g_async_reg == REG_RUN_STATUS) ?
+                  MOTOR_STATUS_RESP_TIMEOUT : MOTOR_ASYNC_RESP_TIMEOUT))
         {
-            g_pos_act = 0;
+            g_async_act = 0;
             COM2.RX_Cnt = 0;
         }
         return 0;
@@ -556,18 +569,29 @@ u8 Motor_AsyncPollPos(float *pos)
     rlen   = RX2_Buffer[0];
     rx_crc = Motor_CRC8(RX2_Buffer, (u8)(rlen + 1));
 
-    if (rlen != 4 || rx_crc != RX2_Buffer[5])
+    if (rlen != g_async_len || rx_crc != RX2_Buffer[g_async_len + 1])
     {
-        g_pos_act = 0;
+        g_async_act = 0;
         COM2.RX_Cnt = 0;
         return 0;
     }
 
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < g_async_len; i++)
         dat[i] = RX2_Buffer[1 + i];
 
-    g_pos_act = 0;
+    g_async_act = 0;
     COM2.RX_Cnt = 0;
+    return 1;
+}
+
+
+/* Complete an asynchronous position read. */
+u8 Motor_AsyncPollPos(float *pos)
+{
+    u8 dat[4];
+
+    if (!Motor_AsyncPoll(REG_CUR_POSITION, dat))
+        return 0;
 
     if (pos)
         *pos = Motor_LittleToFloat(dat);
@@ -575,6 +599,20 @@ u8 Motor_AsyncPollPos(float *pos)
     return 1;
 }
 
+
+/* Complete an asynchronous limit-status read. */
+u8 Motor_AsyncPollStatus(u16 *status)
+{
+    u8 dat[2];
+
+    if (!Motor_AsyncPoll(REG_RUN_STATUS, dat))
+        return 0;
+
+    if (status)
+        *status = (u16)dat[0] | ((u16)dat[1] << 8);
+
+    return 1;
+}
 /**
  * @brief 读取设备地址（0x54，1 字节）
  * @param addr 输出设备地址
@@ -616,6 +654,69 @@ void Motor_RunFreq(float freq_hz)
     delay_ms(50);
 }
 
+/**
+ * @brief Start non-blocking frequency jog.
+ */
+void Motor_FreqJogStart(float freq_hz)
+{
+    g_async_act = 0;
+    g_async_phase = 0;
+    g_freq_jog_act = 1;
+    g_freq_jog_phase = 0;
+    g_freq_jog_tick = SysTick_GetTick();
+    Motor_FloatToLittle(g_freq_jog_buf, Motor_DirSpd(freq_hz));
+}
+
+/**
+ * @brief Cancel pending frequency jog commands.
+ */
+void Motor_FreqJogCancel(void)
+{
+    g_freq_jog_act = 0;
+    g_freq_jog_phase = 0;
+}
+
+/**
+ * @brief Advance non-blocking frequency jog commands.
+ */
+void Motor_FreqJogPoll(void)
+{
+    u8 mode = MODE_FREQ;
+    u16 now;
+
+    if (!g_freq_jog_act)
+        return;
+
+    now = SysTick_GetTick();
+    if ((u16)(now - g_freq_jog_tick) < 40u)
+        return;
+
+    switch (g_freq_jog_phase)
+    {
+    case 0:
+        Motor_WriteReg(REG_OPERATION_MODE, 1, &mode);
+        g_freq_jog_phase = 1;
+        break;
+
+    case 1:
+        Motor_WriteReg(REG_OPERATION_MODE, 1, &mode);
+        g_freq_jog_phase = 2;
+        break;
+
+    case 2:
+        Motor_WriteReg(0x04, 4, g_freq_jog_buf);
+        g_freq_jog_phase = 3;
+        break;
+
+    default:
+        Motor_WriteReg(0x04, 4, g_freq_jog_buf);
+        g_freq_jog_act = 0;
+        g_freq_jog_phase = 0;
+        break;
+    }
+
+    g_freq_jog_tick = SysTick_GetTick();
+}
 /**
  * @brief 频率模式停止函数
  * @param freq_hz 速度
@@ -662,93 +763,4 @@ float Motor_GetVfdTargetPos(void)
         return -1.0f;
 
     return Motor_LittleToFloat(dat);
-}
-
-void Test_DumpVfdCfg(void)
-{
-    static const u8 addrs[] = {0x5E,0x6A,0x6C,0x6E,0x70,0x72,0x74,0x76,0x77,
-                               0x8E,0x90,0x92,0x94,0x98,0x99,0x9A,0x9C,0xA0};
-    static const u8 lens[]  = {0x02,0x02,0x02,0x02,0x02,0x02,0x01,0x02,0x01,
-                               0x02,0x02,0x02,0x02,0x01,0x01,0x02,0x02,0x01};
-    u8 i, n, dat[2];
-    u16 raw;
-
-    n = sizeof(addrs);
-    for (i = 0; i < n; i++)
-    {
-        if (Motor_ReadReg(addrs[i], lens[i], dat) == lens[i])
-        {
-            if (lens[i] == 1)
-                APP_LOG(printf("R%02X=0x%02X\r\n", (u16)addrs[i], (u16)dat[0]));
-            else
-            {
-                raw = (u16)dat[0] | ((u16)dat[1] << 8);
-                APP_LOG(printf("R%02X=0x%04X\r\n", (u16)addrs[i], (u16)raw));
-            }
-        }
-        else
-            APP_LOG(printf("R%02X=FAIL\r\n", (u16)addrs[i]));
-    }
-}
-
-/**
- * @brief 测试：写额定功率 500W / 额定电流 4A，并读回校验
- *        注意：RAM 写入，VFD 断电不保存
- */
-void Test_WriteMotorRated(void)
-{
-    u8  dat[2];
-    u8  wait, i;
-    u16 raw;
-
-    /* 先切停机模式(0x02=0)，运行态会拒写参数 */
-    dat[0] = 0;
-    Motor_WriteReg(0x02, 1, dat);
-    for (i = 0; i < 4; i++) delay_ms(250);      /* 约 1 秒 */
-
-    /* 写 0x6A 额定功率 = 500W（float16 0x5FD0，小端 D0 5F） */
-    dat[0] = 0xD0;
-    dat[1] = 0x5F;
-    Motor_WriteReg(0x6A, 2, dat);
-    for (i = 0; i < 2; i++) delay_ms(250);
-    Motor_WriteReg(0x6A, 2, dat);               /* 驱动忙时第一次可能丢，补发一次 */
-
-    wait = 0;
-    while (wait < 5)
-    {
-        for (i = 0; i < 4; i++) delay_ms(250);  /* 每秒读一次 */
-        wait++;
-        if (Motor_ReadReg(0x6A, 2, dat) == 2)
-        {
-            raw = (u16)dat[0] | ((u16)dat[1] << 8);
-            APP_LOG(printf("power[%u] raw=0x%04X (expect 0x5FD0=500W)\r\n", (u16)wait, (u16)raw));
-            if (raw == 0x5FD0)
-                break;
-        }
-        else
-            APP_LOG(printf("power[%u] FAIL\r\n", (u16)wait));
-    }
-
-    /* 写 0x6E 额定电流 = 4.0A（float16 0x4400，小端 00 44） */
-    dat[0] = 0x00;
-    dat[1] = 0x44;
-    Motor_WriteReg(0x6E, 2, dat);
-    for (i = 0; i < 2; i++) delay_ms(250);
-    Motor_WriteReg(0x6E, 2, dat);
-
-    wait = 0;
-    while (wait < 5)
-    {
-        for (i = 0; i < 4; i++) delay_ms(250);
-        wait++;
-        if (Motor_ReadReg(0x6E, 2, dat) == 2)
-        {
-            raw = (u16)dat[0] | ((u16)dat[1] << 8);
-            APP_LOG(printf("current[%u] raw=0x%04X (expect 0x4400=4.0A)\r\n", (u16)wait, (u16)raw));
-            if (raw == 0x4400)
-                break;
-        }
-        else
-            APP_LOG(printf("current[%u] FAIL\r\n", (u16)wait));
-    }
 }

@@ -85,7 +85,9 @@ void main()
     SysTick_Init();
     RcPair_Load();   /* 上电读配对表进 RAM */
     Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
+#if APP_LOG_ENABLE
     Debug_Init();
+#endif
     OLED_Init();
 		OLED_ShowLogo();
     Wl531_Init();
@@ -103,8 +105,6 @@ void main()
     if (Motor_GetDeviceAddr(&dev_addr))APP_LOG(printf("addr=%02bX\r\n", dev_addr));
     else  														 APP_LOG(printf("addr=FAIL\r\n"));
     
-		//Test_DumpVfdCfg();
-		//Test_WriteMotorRated();
     while (1)
     {
         //公共任务继续放主循环扫 各个模式自己的任务放在各自自己的函数里面跑

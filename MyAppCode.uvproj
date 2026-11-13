@@ -601,6 +601,11 @@
               <FileType>1</FileType>
               <FilePath>.\LimApp\LStateMachine_Memory.c</FilePath>
             </File>
+            <File>
+              <FileName>LStateMachine_Jog.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\LimApp\LStateMachine_Jog.c</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

@@ -8,7 +8,7 @@
 #define DEFAULT_LIM_UP   90.0f
 #define DEFAULT_LIM_DN    0.1f
 #define DEFAULT_SLOW_SPD  30     /* 上/下缓行速度默认 (Hz) */
-#define DEFAULT_SLOW_DIST 10     /* 上/下缓行距离默认 (cm) */
+#define DEFAULT_SLOW_DIST 20     /* 上/下缓行距离默认 (cm) */
 #define DEFAULT_RUN_SPD   60     /* 整体运行速度默认 (Hz) */
 #define DEFAULT_LIM_CAL_SPD  40    /* 限位模式行程标定速度默认 (Hz) */
 #define DEFAULT_DOOR_HEIGHT_CM  300   /* 门高默认值 (cm) */
@@ -56,5 +56,7 @@ float Param_AngleView(float raw);
 
 /* 编码器模式上下限位是否都已设过（未标定禁止 Work 启动） */
 u8 Param_LimCalibrated(void);
+
+void Param_SetMotorDir(u8 rev);
 
 #endif

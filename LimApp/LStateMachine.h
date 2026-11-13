@@ -12,6 +12,7 @@ typedef enum {
     LSM_STATE_LEARN = 2,   /* 遥控配对 */
     LSM_STATE_RUNNING = 3, /* 开门/关门运行 */
     LSM_STATE_MEMORY  = 4, /* 缓行位置记忆 */
+    LSM_STATE_JOG     = 5, /* 电机点动 */
 } LSM_State_t;
 
 /**

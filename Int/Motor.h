@@ -40,6 +40,7 @@
 #define MOTOR_RESP_TIMEOUT       50
 #define MOTOR_ASYNC_DRAIN_MS     15
 #define MOTOR_ASYNC_RESP_TIMEOUT 1000
+#define MOTOR_STATUS_RESP_TIMEOUT 80
 #define MOTOR_ASYNC_IDLE_MS      40
 
 /* ---- 接口 ---- */
@@ -53,13 +54,16 @@ float Motor_GetVfdTargetPos(void);/*读VFD内部目标角度(0x10)，失败返回-1*/
 u8   Motor_AsyncReadPos(void);//启动读角度(异步不阻塞循环)
 u8   Motor_AsyncBusy(void);//检查是否正在异步读
 u8   Motor_AsyncPollPos(float *pos);//主循环调用,异步读实现函数
+u8   Motor_AsyncReadStatus(void);//启动异步读限位状态
+u8   Motor_AsyncPollStatus(u16 *status);//主循环调用,完成异步限位读取
+void Motor_FreqJogStart(float freq_hz);//按键点动：非阻塞启动频率输出
+void Motor_FreqJogCancel(void);//取消尚未完成的频率点动命令
+void Motor_FreqJogPoll(void);//主循环推进频率点动命令
 void Motor_JogStart(u8 dir);
 void Motor_JogPoll(void);
 void Motor_UpdateTarget(float speed_hz, float pos_deg);   /* 中途更新速度+目标 */
 void Motor_RunFreq(float freq_hz);/*频率模式运行函数*/
 void Motor_StopFreq(void);/*频率模式停止函数*/
-u8   Motor_GetRunStatus(u16 *status);/*获取限位开关开关状态 限位开关位为0则表示按下*/
+u8   Motor_GetRunStatus(u16 *status);/*获取限位开关状态，对应位为1表示限位触发*/
 
-void Test_DumpVfdCfg(void);
-void Test_WriteMotorRated(void);
 #endif

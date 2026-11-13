@@ -12,6 +12,7 @@ extern u8 g_lang_cn;
 
 #define LMEM_TIMEOUT_MS  180000u   /* 标定运行超时：实际转动 180 秒强制停 */
 #define LMEM_MIN_CAL_MS  2000u     /* 最短有效标定时间：太短说明没走完全程 */
+#define LMEM_DONE_TICKS  250u      /* 结果提示停留约 2 秒 */
 
 static u8  g_mem_dir;         /* 当前运行方向 */
 static u8  g_mem_moving;      /* 1=电机运行中 */
@@ -84,17 +85,20 @@ static void LMemory_DrawPaused(void)
 static void LMemory_DrawDone(u8 ok)
 {
     OLED_Clear();
-    if (g_lang_cn)
+    if (ok)
     {
-        OLED_ShowString(0, 16, (char *)(ok ? (g_mem_dir == LSM_RUN_OPEN ? "上行标定完成" : "下行标定完成") : "标定无效"), OLED_8X16);
-        if (!ok)
-            OLED_ShowString(0, 48, (char *)"请重新标定", OLED_8X16);
+        OLED_ShowString(g_lang_cn ? 32 : 40, 24,
+                        (char *)(g_lang_cn ? "标定成功" : "Cal OK"), OLED_8X16);
+    }
+    else if (g_lang_cn)
+    {
+        OLED_ShowString(32, 16, (char *)"标定无效", OLED_8X16);
+        OLED_ShowString(24, 48, (char *)"请重新标定", OLED_8X16);
     }
     else
     {
-        OLED_ShowString(0, 16, (char *)(ok ? "Cal Done" : "Cal Invalid"), OLED_8X16);
-        if (!ok)
-            OLED_ShowString(0, 48, (char *)"Try again", OLED_8X16);
+        OLED_ShowString(24, 16, (char *)"Cal Invalid", OLED_8X16);
+        OLED_ShowString(36, 48, (char *)"Try again", OLED_8X16);
     }
     OLED_UpdateArea(0, 0, 128, 64);
 }
@@ -153,8 +157,41 @@ void LMemory_Entry(void)
 /**
  * @brief 启动/继续运行
  */
+static void LMemory_DrawAtLimit(void)
+{
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        OLED_ShowString(32, 16, (char *)"已在限位", OLED_8X16);
+        OLED_ShowString(24, 48, (char *)"请反向运行", OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(32, 16, (char *)"At limit", OLED_8X16);
+        OLED_ShowString(16, 48, (char *)"Run opposite", OLED_8X16);
+    }
+    OLED_UpdateArea(0, 0, 128, 64);
+}
+
 static void LMemory_Start(u8 dir)
 {
+    u16 st;
+
+    if (Motor_GetRunStatus(&st))
+    {
+        APP_LOG(printf("CAL START dir=%u st=%04X\r\n", (u16)dir, (u16)st));
+        if ((dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
+            (dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
+        {
+            LMemory_DrawAtLimit();
+            return;
+        }
+    }
+    else
+    {
+        APP_LOG(printf("CAL START dir=%u status=FAIL\r\n", (u16)dir));
+    }
+
     if (g_mem_moving)
         return;
 
@@ -245,7 +282,7 @@ void LMemory_Tick(void)
 
     if (g_mem_done_tick)
     {
-        if (++g_mem_done_tick >= 125)
+        if (++g_mem_done_tick >= LMEM_DONE_TICKS)
         {
             g_mem_done_tick = 0;
             EnQueue(&event_queue, EVENT_RUN_COMPLETE);
@@ -292,10 +329,14 @@ void LMemory_Tick(void)
         if ((g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
             (g_mem_dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
         {
+            APP_LOG(printf("CAL LIMIT dir=%u st=%04X t=%lu ms\r\n",
+                           (u16)g_mem_dir, (u16)st, (unsigned long)g_mem_tick));
             Motor_StopFreq();
             g_mem_moving = 0;
             g_mem_paused = 0;
             ok = LMemory_Save();
+            APP_LOG(printf("CAL END t=%lu ms ok=%u\r\n",
+                           (unsigned long)g_mem_tick, (u16)ok));
             LMemory_DrawDone(ok);
             g_mem_done_tick = 1;
         }

@@ -247,16 +247,6 @@ void Wl531_SetLearnMode(u8 on)
     g_rc_frame_tick = g_tick;   /* 学习去重基准 */
 }
 
-/* 调试打印：ev=P/S/R/L/F（按下/短按/松开/长按/有效帧），v=毫秒（S/R 为无帧间隔） */
-#if APP_LOG_ENABLE
-static void RcDbg(char ev, u8 key, u16 v)
-{
-    APP_LOG(printf("遥控%c 键%u 值%u\r\n", ev, (u16)key, v));
-}
-#else
-#define RcDbg(ev, key, v)
-#endif
-
 /**
  * @brief 虚拟键 10ms 扫描：一次点按只出一组按键事件
  * @note   学习模式下整体关闭（配对流程自己取原始码）
@@ -283,10 +273,8 @@ void Wl531_Key_Scan_10ms(void)
             if (!g_rc_long_done && !g_rc_short_done)
             {
                 Key_PushRemote(g_rc_short_evt[g_rc_key]);
-                RcDbg('S', g_rc_key, (u16)(gap / 20));
             }
             Key_PushRemote(g_rc_release_evt[g_rc_key]);
-            RcDbg('R', g_rc_key, (u16)(gap / 20));
             g_rc_pressed    = 0;
             g_rc_short_done = 0;
             g_rc_last_repeat = 0;
@@ -300,7 +288,6 @@ void Wl531_Key_Scan_10ms(void)
         {
             g_rc_short_done = 1;
             Key_PushRemote(g_rc_short_evt[g_rc_key]);
-            RcDbg('S', g_rc_key, (u16)(gap / 20));
         }
 
         /* 长按按真实时间计（50us 单位）：KEY_LONG_TIME(200)=2 秒，主循环卡不卡都准 */
@@ -309,7 +296,6 @@ void Wl531_Key_Scan_10ms(void)
         {
             g_rc_long_done = 1;          /* 长按到达阈值立即触发 */
             Key_PushRemote(KEY_CONFIRM_LONG);
-            RcDbg('L', g_rc_key, (u16)(g_tick / 20));
         }
         /* 上下键按住重复：与物理键一致，200ms 后每 100ms 发一次 LONG */
         if (g_rc_key != RC_KEY_CONFIRM)
@@ -340,7 +326,6 @@ void Wl531_Key_Scan_10ms(void)
     key = RcPair_Match(res.value);
     if (key == 0xFF)
         return;
-    RcDbg('F', key, (u16)(g_tick / 20));
 
     if (!g_rc_pressed)
     {
@@ -352,7 +337,6 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_short_done = 0;
         g_rc_last_repeat = 0;
         Key_PushRemote(g_rc_press_evt[key]);
-        RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
     else if (key == g_rc_key)
     {
@@ -366,10 +350,8 @@ void Wl531_Key_Scan_10ms(void)
         if (!g_rc_long_done && !g_rc_short_done)
         {
             Key_PushRemote(g_rc_short_evt[g_rc_key]);
-            RcDbg('S', g_rc_key, (u16)(gap / 20));
         }
         Key_PushRemote(g_rc_release_evt[g_rc_key]);
-        RcDbg('R', g_rc_key, (u16)(gap / 20));
         g_rc_pressed    = 1;
         g_rc_key        = key;
         g_rc_press_tick = g_tick;
@@ -377,6 +359,5 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_short_done = 0;
         g_rc_last_repeat = 0;
         Key_PushRemote(g_rc_press_evt[key]);
-        RcDbg('P', g_rc_key, (u16)(g_tick / 20));
     }
 }
