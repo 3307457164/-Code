@@ -5,6 +5,7 @@
 #include "StateMachine_Running.h"
 #include "StateMachine_Learn.h"
 #include "Param.h"
+#include "LimitOutput.h"
 #include <stdio.h>
 
 #define EVENT_QUEUE_SIZE 16
@@ -103,6 +104,29 @@ StateEntry_t code g_state_entry[] = {
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
 
+static u8 SM_AngleAtLimit(float raw, float target)
+{
+    float d = raw - target;
+
+    if (d > 180.0f)
+        d -= 360.0f;
+    else if (d < -180.0f)
+        d += 360.0f;
+
+    if (d < 0.0f)
+        d = -d;
+    return (d <= 0.5f) ? 1 : 0;
+}
+
+void SM_UpdateEncoderLimitOutput(float raw)
+{
+    u8 upper_active;
+    u8 lower_active;
+
+    upper_active = g_enc_lim_up_set ? SM_AngleAtLimit(raw, g_lim_up) : 0;
+    lower_active = g_enc_lim_dn_set ? SM_AngleAtLimit(raw, g_lim_dn) : 0;
+    LimitOutput_Update(upper_active, lower_active);
+}
 /**
  * @brief 初始化公共事件队列
  */
@@ -183,6 +207,7 @@ void SM_Poll(void)
 
     if (Motor_AsyncPollPos(&raw))
     {
+        SM_UpdateEncoderLimitOutput(raw);
         Work_ShowAngle(raw);
         Running_OnPosUpdate(raw);   /* 新增：喂给 Running 做到位判断 */
     }

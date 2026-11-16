@@ -4,6 +4,7 @@
 #include "LStateMachine_Running.h"
 #include "OLED.h"
 #include "Motor.h"
+#include "LimitOutput.h"
 #include "Param.h"
 #include "SysTick.h"
 #include <stdio.h>
@@ -180,6 +181,7 @@ static void LMemory_Start(u8 dir)
     if (Motor_GetRunStatus(&st))
     {
         APP_LOG(printf("CAL START dir=%u st=%04X\r\n", (u16)dir, (u16)st));
+        LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
         if ((dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
             (dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
         {
@@ -319,6 +321,7 @@ void LMemory_Tick(void)
     if (!Motor_GetRunStatus(&st))
         return;
 
+    LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
 
     /* 限位触发：立即补读一次确认，滤掉单次误读/抖动 */
     if ((g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
@@ -326,6 +329,7 @@ void LMemory_Tick(void)
     {
         if (!Motor_GetRunStatus(&st))
             return;
+        LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
         if ((g_mem_dir == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
             (g_mem_dir == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
         {

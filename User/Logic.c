@@ -1,4 +1,5 @@
 #include "Logic.h"
+#include "LimitOutput.h"
 
 static u16 g_pos_tick;
 static u16 g_anim_tick;
@@ -96,6 +97,7 @@ void Logic_Init(void)
     g_anim_tick = 0;
     g_statemachine_tick = 0;
 		SM_QueueInit();   /* 先初始化公共事件队列，编码器/限位都要用 */
+    LimitOutput_Init();
     g_app_init[g_control_mode]();
 }
 

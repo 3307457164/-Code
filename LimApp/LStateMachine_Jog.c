@@ -3,6 +3,7 @@
 #include "LStateMachine_Running.h"
 #include "Debug.h"
 #include "Motor.h"
+#include "LimitOutput.h"
 #include "OLED.h"
 #include "SysTick.h"
 #include <stdio.h>
@@ -251,6 +252,7 @@ void LJog_Tick(void)
     {
         s_status_pending = 0;
         LJog_UpdateStatus(st, 1);
+        LimitOutput_Update(s_up_active, s_dn_active);
 
         if ((s_move_dir == LJOG_MOVE_UP && s_up_active) ||
             (s_move_dir == LJOG_MOVE_DOWN && s_dn_active))

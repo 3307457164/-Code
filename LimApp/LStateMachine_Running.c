@@ -2,6 +2,7 @@
 #include "Debug.h"
 #include "OLED.h"
 #include "Motor.h"
+#include "LimitOutput.h"
 #include "Param.h"
 #include "SysTick.h"
 #include <stdio.h>
@@ -393,6 +394,7 @@ void LRunning_Tick(void)
     if (!Motor_GetRunStatus(&st))
         return;
 
+    LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
 
     /* 限位触发：立即补读一次确认，滤掉单次误读/抖动 */
     if ((g_run_mode == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
@@ -400,6 +402,7 @@ void LRunning_Tick(void)
     {
         if (!Motor_GetRunStatus(&st))
             return;
+        LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
         if ((g_run_mode == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
             (g_run_mode == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
         {

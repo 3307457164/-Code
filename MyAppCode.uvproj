@@ -536,6 +536,11 @@
               <FileType>1</FileType>
               <FilePath>.\Int\FS_DTU.c</FilePath>
             </File>
+            <File>
+              <FileName>LimitOutput.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\LimitOutput.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

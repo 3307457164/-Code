@@ -6,9 +6,14 @@
 #include "LStateMachine_Running.h"
 #include "LStateMachine_Memory.h"
 #include "LStateMachine_Jog.h"
+#include "Motor.h"
+#include "SysTick.h"
+#include "LimitOutput.h"
 #include <stdio.h>
 
 static LSM_State_t g_state = LSM_STATE_WORK;
+static u16 g_limit_out_tick;
+static u8  g_limit_out_pending;
 
 /**
  * @brief 限位状态枚举转中文名（日志用）
@@ -114,9 +119,34 @@ const LSM_TickFn code g_lsm_tick[] = {
 void LSM_Init(void)
 {
     g_state = LSM_STATE_WORK;
+    g_limit_out_tick = SysTick_GetTick();
+    g_limit_out_pending = 0;
     g_lsm_entry[g_state]();
 }
 
+static void LSM_PollIdleLimitOutput(void)
+{
+    u16 st;
+    u16 now;
+
+    if (Motor_AsyncPollStatus(&st))
+    {
+        g_limit_out_pending = 0;
+        LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
+    }
+    else if (g_limit_out_pending && !Motor_AsyncBusy())
+    {
+        g_limit_out_pending = 0;
+    }
+
+    now = SysTick_GetTick();
+    if (!g_limit_out_pending && !Motor_AsyncBusy() &&
+        (u16)(now - g_limit_out_tick) >= 100u)
+    {
+        g_limit_out_tick = now;
+        g_limit_out_pending = Motor_AsyncReadStatus();
+    }
+}
 /**
  * @brief  获取限位模式当前状态
  *
@@ -156,5 +186,12 @@ void LSM_Run(void)
 
 void LSM_Tick(void)
 {
+    if (g_state != LSM_STATE_JOG &&
+        g_state != LSM_STATE_RUNNING &&
+        g_state != LSM_STATE_MEMORY)
+    {
+        LSM_PollIdleLimitOutput();
+    }
+
     g_lsm_tick[g_state]();
 }

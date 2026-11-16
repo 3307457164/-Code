@@ -698,6 +698,7 @@ static void Setup_SubTick(void)
     {
         g_edit_real  = raw;
         g_edit_valid = 1;
+        SM_UpdateEncoderLimitOutput(raw);
     }
 
     if (g_edit_valid)
