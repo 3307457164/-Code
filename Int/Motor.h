@@ -58,5 +58,6 @@ void Motor_UpdateTarget(float speed_hz, float pos_deg);   /* 中途更新速度+目标 *
 void Motor_RunFreq(float freq_hz);/*频率模式运行函数*/
 void Motor_StopFreq(void);/*频率模式停止函数*/
 u8   Motor_GetRunStatus(u16 *status);/*获取限位开关状态，对应位为1表示限位触发*/
+void Motor_EmergencyStop(void);
 
 #endif

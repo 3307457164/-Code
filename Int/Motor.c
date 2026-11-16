@@ -17,6 +17,7 @@ extern u8 g_motor_rev;   /* 1=反向安装(左装) */
 
 #define COMM_FAIL_PRINT_CNT 3   /* 连续通信失败多少次打一条日志 */
 static u8 g_comm_fail_cnt;      /* 连续通信失败次数 */
+static u8 g_motor_mode;
 
 /**
  * @brief 通信结果统计：连续失败达到阈值打一条，成功即清零
@@ -243,6 +244,7 @@ static u8 Motor_ReadReg(u8 reg, u8 len, u8 *dat)
  */
 static void Motor_SetMode(u8 mode)
 {
+    g_motor_mode = mode;
     Motor_WriteReg(REG_OPERATION_MODE, 1, &mode);
 }
 
@@ -263,6 +265,7 @@ void Motor_Init(void)
     g_freq_jog_act    = 0;
     g_freq_jog_phase  = 0;
     g_freq_jog_tick   = 0;
+    g_motor_mode      = MODE_POSITION;
 
     com.UART_Mode     = UART_8bit_BRTx;
     com.UART_BaudRate = 9600;
@@ -560,6 +563,7 @@ void Motor_RunFreq(float freq_hz)
     u8 mode = MODE_FREQ;   /* 频率模式 */
     u8 buf[4];
 
+    g_motor_mode = MODE_FREQ;
     /* 切到频率模式 */
     Motor_WriteReg(0x02, 1, &mode);
     delay_ms(50);
@@ -581,6 +585,7 @@ void Motor_FreqJogStart(float freq_hz)
 {
     g_async_act = 0;
     g_async_phase = 0;
+    g_motor_mode = MODE_FREQ;
     g_freq_jog_act = 1;
     g_freq_jog_phase = 0;
     g_freq_jog_tick = SysTick_GetTick();
@@ -651,6 +656,22 @@ void Motor_StopFreq(void)
     delay_ms(50);
     Motor_WriteReg(0x04, 4, zero);
     delay_ms(50);
+}
+
+/**
+ * @brief Stop the motor using its most recently selected control mode.
+ */
+void Motor_EmergencyStop(void)
+{
+    Motor_FreqJogCancel();
+
+    if (g_motor_mode == MODE_FREQ)
+    {
+        Motor_StopFreq();
+        return;
+    }
+
+    Motor_Stop();
 }
 
 /**

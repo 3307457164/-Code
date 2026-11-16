@@ -332,6 +332,18 @@ LSM_State_t LRunning_OnReturn(void)
     return LSM_STATE_WORK;
 }
 
+LSM_State_t LRunning_OnCloudStop(void)
+{
+    Motor_StopFreq();
+    g_run_paused = 1;
+    return LSM_STATE_WORK;
+}
+
+u8 LRunning_GetMode(void)
+{
+    return g_run_paused ? 0 : g_run_mode;
+}
+
 /**
  * @brief 到位/传感器丢失事件处理：回 Work
  */

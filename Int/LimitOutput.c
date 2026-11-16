@@ -10,6 +10,9 @@
 #define LIMIT_OUT_UPPER_PIN  GPIO_Pin_3   /* P2.3 */
 #define LIMIT_OUT_LOWER_PIN  GPIO_Pin_2   /* P2.2 */
 
+static u8 s_upper_active;
+static u8 s_lower_active;
+
 /**
  * @brief 初始化上下限位输出为推挽低电平
  */
@@ -20,6 +23,8 @@ void LimitOutput_Init(void)
 
     P23 = 0;
     P22 = 0;
+    s_upper_active = 0;
+    s_lower_active = 0;
 }
 
 /**
@@ -27,6 +32,16 @@ void LimitOutput_Init(void)
  */
 void LimitOutput_Update(u8 upper_active, u8 lower_active)
 {
+    s_upper_active = upper_active ? 1 : 0;
+    s_lower_active = lower_active ? 1 : 0;
     P23 = upper_active ? 1 : 0;
     P22 = lower_active ? 1 : 0;
+}
+
+void LimitOutput_GetState(u8 *upper_active, u8 *lower_active)
+{
+    if (upper_active)
+        *upper_active = s_upper_active;
+    if (lower_active)
+        *lower_active = s_lower_active;
 }

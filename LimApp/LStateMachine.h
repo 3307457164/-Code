@@ -39,4 +39,5 @@ void LSM_Run(void);
 void LSM_Tick(void);
 LSM_State_t LSM_GetState(void);
 
+u8 LSM_TakeCloudResult(void);
 #endif

@@ -24,5 +24,7 @@ LSM_State_t LRunning_ResumeOpen(void);
 LSM_State_t LRunning_ResumeClose(void);
 LSM_State_t LRunning_OnReturn(void);
 LSM_State_t LRunning_OnComplete(void);
+LSM_State_t LRunning_OnCloudStop(void);
+u8 LRunning_GetMode(void);
 
 #endif

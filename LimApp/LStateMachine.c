@@ -14,6 +14,7 @@
 static LSM_State_t g_state = LSM_STATE_WORK;
 static u16 g_limit_out_tick;
 static u8  g_limit_out_pending;
+static u8  s_cloud_result;
 
 /**
  * @brief 限位状态枚举转中文名（日志用）
@@ -59,6 +60,8 @@ const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_WORK,  EVENT_UP,          LWork_OnUp},
     {LSM_STATE_WORK,  EVENT_DOWN,        LWork_OnDown},
     {LSM_STATE_WORK,  EVENT_CONFIRM_LONG,    LWork_OnConfirmLong},
+    {LSM_STATE_WORK,  EVENT_CLOUD_OPEN,  LWork_OnUp},
+    {LSM_STATE_WORK,  EVENT_CLOUD_CLOSE, LWork_OnDown},
 
     {LSM_STATE_SETUP, EVENT_UP,          LSetup_OnKeyUp},
     {LSM_STATE_SETUP, EVENT_DOWN,        LSetup_OnKeyDown},
@@ -80,6 +83,7 @@ const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_RUNNING, EVENT_DOWN,       LRunning_ResumeClose},
     {LSM_STATE_RUNNING, EVENT_BACK,     LRunning_OnReturn},
     {LSM_STATE_RUNNING, EVENT_RUN_COMPLETE,   LRunning_OnComplete},
+    {LSM_STATE_RUNNING, EVENT_CLOUD_STOP, LRunning_OnCloudStop},
 
     {LSM_STATE_MEMORY, EVENT_UP,          LMemory_OnKeyUp},
     {LSM_STATE_MEMORY, EVENT_DOWN,        LMemory_OnKeyDown},
@@ -121,6 +125,7 @@ void LSM_Init(void)
     g_state = LSM_STATE_WORK;
     g_limit_out_tick = SysTick_GetTick();
     g_limit_out_pending = 0;
+    s_cloud_result = CLOUD_RESULT_NONE;
     g_lsm_entry[g_state]();
 }
 
@@ -174,6 +179,15 @@ void LSM_Run(void)
         {
             LSM_State_t new_state = g_lsm_trans[i].action();
 
+            if (event == EVENT_CLOUD_OPEN || event == EVENT_CLOUD_CLOSE)
+                s_cloud_result = (new_state == LSM_STATE_RUNNING) ?
+                                 CLOUD_RESULT_OK : CLOUD_RESULT_REJECT;
+            else if (event == EVENT_CLOUD_STOP)
+            {
+                s_cloud_result = (new_state == LSM_STATE_WORK) ?
+                                 CLOUD_RESULT_OK : CLOUD_RESULT_REJECT;
+            }
+
             if (new_state != g_state)
             {
                 g_state = new_state;
@@ -182,6 +196,20 @@ void LSM_Run(void)
             return;
         }
     }
+
+    if (event == EVENT_CLOUD_OPEN ||
+        event == EVENT_CLOUD_CLOSE ||
+        event == EVENT_CLOUD_STOP)
+    {
+        s_cloud_result = CLOUD_RESULT_REJECT;
+    }
+}
+
+u8 LSM_TakeCloudResult(void)
+{
+    u8 result = s_cloud_result;
+    s_cloud_result = CLOUD_RESULT_NONE;
+    return result;
 }
 
 void LSM_Tick(void)

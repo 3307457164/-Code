@@ -343,6 +343,21 @@ AppState_t Running_OnReturn(void)
 }
 
 /* 电机到位：开门/关门完成回主界面；停止界面忽略该事件 */
+AppState_t Running_OnCloudStop(void)
+{
+    Motor_Stop();
+    g_pos_run_act = 0;
+    g_rev_pend = 0;
+    g_run_mode = RUN_MODE_STOP;
+    Wtn6170_PlayLang(VOICE_STOP, VOICE_STOP_EN);
+    return STATE_WORK;
+}
+
+u8 Running_GetMode(void)
+{
+    return g_run_mode;
+}
+
 AppState_t Running_OnComplete(void)
 {
     g_pos_run_act = 0;

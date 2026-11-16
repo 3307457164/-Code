@@ -14,6 +14,9 @@ static AppEvent_t event_buf[EVENT_QUEUE_SIZE];
 
 /* ── 全局当前状态 ── */
 static AppState_t g_cur_state;
+static u8 s_cloud_result;
+static float s_last_position;
+static u8 s_last_position_valid;
 
 /**
  * @brief 编码器状态枚举转中文名（日志用）
@@ -64,6 +67,8 @@ const TransItem_t code g_trans_table[] = {
     {STATE_WORK,    EVENT_CONFIRM,      Work_OnConfirm},
     {STATE_WORK,    EVENT_PASSWORD_OK,      Work_OnPwdOk},
     {STATE_WORK,    EVENT_CONFIRM_LONG,     Work_OnConfirmLong},
+    {STATE_WORK,    EVENT_CLOUD_OPEN,       Work_OnKeyUp},
+    {STATE_WORK,    EVENT_CLOUD_CLOSE,      Work_OnKeyDown},
 
     /* ──── Running 态 ──── */
     {STATE_RUNNING, EVENT_BACK,       Running_OnReturn},
@@ -71,6 +76,7 @@ const TransItem_t code g_trans_table[] = {
     {STATE_RUNNING, EVENT_UP,           Running_StartOpen},
     {STATE_RUNNING, EVENT_DOWN,         Running_StartClose},
     {STATE_RUNNING, EVENT_CAMERA_OBSTACLE,  Running_OnCameraObstacle},
+    {STATE_RUNNING, EVENT_CLOUD_STOP,    Running_OnCloudStop},
 
     /* ──── Setup 态 ──── */
     {STATE_SETUP,   EVENT_UP,           Setup_OnKeyUp},
@@ -118,6 +124,13 @@ static u8 SM_AngleAtLimit(float raw, float target)
     return (d <= 0.5f) ? 1 : 0;
 }
 
+u8 SM_TakeCloudResult(void)
+{
+    u8 result = s_cloud_result;
+
+    s_cloud_result = CLOUD_RESULT_NONE;
+    return result;
+}
 void SM_UpdateEncoderLimitOutput(float raw)
 {
     u8 upper_active;
@@ -153,6 +166,9 @@ void SM_Init(void)
 {
     SM_QueueInit();
     Running_Reset();
+    s_cloud_result = CLOUD_RESULT_NONE;
+    s_last_position = 0.0f;
+    s_last_position_valid = 0;
     g_cur_state = STATE_WORK;   /* 未标定由 Work 常驻警告提示，不强制进 Setup */
     SM_EnterState(g_cur_state);
 }
@@ -180,11 +196,26 @@ void SM_Run(void)
                 g_cur_state = new_state;
                 SM_EnterState(g_cur_state);
             }
+            if (event == EVENT_CLOUD_OPEN || event == EVENT_CLOUD_CLOSE)
+                s_cloud_result = (new_state == STATE_RUNNING) ?
+                                 CLOUD_RESULT_OK : CLOUD_RESULT_REJECT;
+            else if (event == EVENT_CLOUD_STOP)
+            {
+                s_cloud_result = (new_state == STATE_WORK) ?
+                                 CLOUD_RESULT_OK : CLOUD_RESULT_REJECT;
+            }
             return;
         }
     }
 
     /* 转换表里没有这条事件：被丢掉（调试用） */
+    if (event == EVENT_CLOUD_OPEN ||
+        event == EVENT_CLOUD_CLOSE ||
+        event == EVENT_CLOUD_STOP)
+    {
+        s_cloud_result = CLOUD_RESULT_REJECT;
+    }
+
     if (event != EVENT_UP_PRESS && event != EVENT_DOWN_PRESS &&
         event != EVENT_UP_RELEASE && event != EVENT_DOWN_RELEASE &&
         event != EVENT_UP_LONG && event != EVENT_DOWN_LONG)
@@ -207,8 +238,19 @@ void SM_Poll(void)
 
     if (Motor_AsyncPollPos(&raw))
     {
+        s_last_position = raw;
+        s_last_position_valid = 1;
         SM_UpdateEncoderLimitOutput(raw);
         Work_ShowAngle(raw);
         Running_OnPosUpdate(raw);   /* 新增：喂给 Running 做到位判断 */
     }
+}
+
+u8 SM_GetLastPosition(float *pos)
+{
+    if (!s_last_position_valid)
+        return 0;
+    if (pos)
+        *pos = s_last_position;
+    return 1;
 }

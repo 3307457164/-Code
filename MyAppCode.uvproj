@@ -401,6 +401,11 @@
               <FileType>1</FileType>
               <FilePath>.\User\Logic.c</FilePath>
             </File>
+            <File>
+              <FileName>Cloud.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\Cloud.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -540,6 +545,11 @@
               <FileName>LimitOutput.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\Int\LimitOutput.c</FilePath>
+            </File>
+            <File>
+              <FileName>EmergencyStop.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\EmergencyStop.c</FilePath>
             </File>
           </Files>
         </Group>
