@@ -63,6 +63,7 @@ static const SetupItem_t code g_setup_menu[] = {
 #define SETUP_JOG_READ_MS 100  /* 点动页当前角度刷新间隔 */
 
 /* ---- 编辑子界面 ---- */
+#define SETUP_JOG_FREQ_HZ 50.0f
 #define SETUP_MODE_MENU  0
 #define SETUP_MODE_EDIT  1
 #define SETUP_MODE_LANG  2
@@ -1177,7 +1178,7 @@ AppState_t Setup_JogUp(void)
         g_setup_jog_dir = 1;
         g_frame_tg  = FRAME_LEFT;
         g_frame_act = (g_frame_x != FRAME_LEFT);
-        Motor_FreqJogStart(30.0f);
+        Motor_FreqJogStart(SETUP_JOG_FREQ_HZ);
         return STATE_SETUP;
     }
 
@@ -1205,7 +1206,7 @@ AppState_t Setup_JogDn(void)
         g_setup_jog_dir = 2;
         g_frame_tg  = FRAME_RIGHT;
         g_frame_act = (g_frame_x != FRAME_RIGHT);
-        Motor_FreqJogStart(-30.0f);
+        Motor_FreqJogStart(-SETUP_JOG_FREQ_HZ);
         return STATE_SETUP;
     }
 

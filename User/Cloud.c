@@ -13,14 +13,15 @@
 
 #define CLOUD_PENDING_TIMEOUT_MS    200u
 #define CLOUD_STATUS_RUN_MS         1000u
-#define CLOUD_STATUS_IDLE_MS        30000u
+#define CLOUD_STATUS_AFTER_ACK_MS   1000u
 
 static u8  s_pending;
 static u16 s_pending_seq;
 static u16 s_pending_tick;
 
-static u8  s_status_started;
 static u16 s_status_tick;
+static u8  s_status_req;
+static u16 s_status_req_tick;
 static char s_last_status[12];
 
 static u8 Cloud_EventForCommand(const char *cmd)
@@ -140,7 +141,6 @@ static void Cloud_SendStatus(void)
     (void)FS_DTU_SendStatus(name, arg);
 
     (void)strcpy(s_last_status, name);
-    s_status_started = 1;
     now = SysTick_GetTick();
     s_status_tick = now;
 }
@@ -157,13 +157,33 @@ static void Cloud_ReportStatus(u8 force)
     running = (st.state == LOGIC_STATE_RUNNING && !st.emergency) ? 1 : 0;
     now = SysTick_GetTick();
 
-    if (force || !s_status_started ||
+    if (force ||
         strcmp(s_last_status, name) != 0 ||
-        (running && (u16)(now - s_status_tick) >= CLOUD_STATUS_RUN_MS) ||
-        (u16)(now - s_status_tick) >= CLOUD_STATUS_IDLE_MS)
+        (running && (u16)(now - s_status_tick) >= CLOUD_STATUS_RUN_MS))
     {
         Cloud_SendStatus();
     }
+}
+
+static void Cloud_RequestStatus(void)
+{
+    s_status_req = 1;
+    s_status_req_tick = SysTick_GetTick();
+}
+
+static void Cloud_ServiceStatusRequest(void)
+{
+    if (!s_status_req)
+        return;
+
+    if ((u16)(SysTick_GetTick() - s_status_req_tick) <
+        CLOUD_STATUS_AFTER_ACK_MS)
+    {
+        return;
+    }
+
+    s_status_req = 0;
+    Cloud_ReportStatus(1);
 }
 
 static void Cloud_HandlePending(void)
@@ -190,7 +210,7 @@ static void Cloud_HandlePending(void)
     if (result == CLOUD_RESULT_OK)
     {
         (void)FS_DTU_SendAck(s_pending_seq, "OK");
-        Cloud_ReportStatus(1);
+        Cloud_RequestStatus();
     }
     else if (result == CLOUD_RESULT_REJECT)
     {
@@ -216,7 +236,7 @@ static void Cloud_HandleCommands(void)
         if (strcmp(cmd.cmd, "GET_STATUS") == 0)
         {
             (void)FS_DTU_SendAck(cmd.seq, "OK");
-            Cloud_ReportStatus(1);
+            Cloud_RequestStatus();
             continue;
         }
 
@@ -248,12 +268,16 @@ static void Cloud_HandleCommands(void)
 
 void Cloud_Init(void)
 {
+    Logic_StatusSnapshot_t st;
+
     s_pending = 0;
     s_pending_seq = 0;
     s_pending_tick = 0;
-    s_status_started = 0;
     s_status_tick = 0;
-    s_last_status[0] = 0;
+    s_status_req = 0;
+    s_status_req_tick = 0;
+    Logic_GetStatusSnapshot(&st);
+    (void)strcpy(s_last_status, Cloud_StatusName(&st));
     (void)Logic_TakeCloudResult();
 }
 
@@ -261,6 +285,7 @@ void Cloud_Task(void)
 {
     Cloud_HandlePending();
     Cloud_HandleCommands();
-    if (!s_pending)
+    Cloud_ServiceStatusRequest();
+    if (!s_pending && !s_status_req)
         Cloud_ReportStatus(0);
 }

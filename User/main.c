@@ -66,7 +66,6 @@ void main()
     //Camera_Init(CameraObstacle);
 		OLED_BootAnimation();
     FS_DTU_Init();
-    FS_DTU_SetMqttReady(1);   /* 模块预先配置为开机自动 MQTT 透传 */
     EA = 1;
     ModeSelect_Start();
     Logic_Init();            

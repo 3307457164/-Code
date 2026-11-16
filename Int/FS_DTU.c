@@ -498,15 +498,15 @@ static u8 FS_DTU_ParseCommand(char *line, FS_DTU_Command_t *cmd)
     if (crc_calc != (u8)((hi << 4) | lo))
         return 0;
 
+    line[c1] = 0;
+    line[c2] = 0;
+    line[c3] = 0;
+
     if (!FS_DTU_ParseSeq(&line[3], &seq))
         return 0;
 
     if (line[c1 + 1] == 0)
         return 0;
-
-    line[c1] = 0;
-    line[c2] = 0;
-    line[c3] = 0;
 
     cmd->seq = seq;
 
@@ -701,7 +701,6 @@ void FS_DTU_Init(void)
     COMx_InitDefine com;
 
     s_uart_ready = 0;
-    s_mqtt_ready = 0;
 
     s_rx_read = 0;
     s_rx_write = 0;
@@ -717,7 +716,6 @@ void FS_DTU_Init(void)
     s_last_ack[0] = 0;
 
     s_next_seq = 1;
-    s_hb_tick = 0;
 
     /* P0.2 = RX4£¬¸ß×èÊäÈë */
     P0M1 |= 0x04;
@@ -746,7 +744,6 @@ void FS_DTU_Init(void)
 
     NVIC_UART4_Init(ENABLE, Priority_2);
 
-    s_hb_tick = SysTick_GetTick();
     s_uart_ready = 1;
 }
 
@@ -759,27 +756,12 @@ void FS_DTU_Init(void)
 void FS_DTU_Task(void)
 {
     u8  ch;
-    u16 now;
 
     if (!s_uart_ready)
         return;
 
     while (FS_DTU_RxQueuePop(&ch))
         FS_DTU_FeedByte(ch);
-
-    now = SysTick_GetTick();
-
-    if (!s_mqtt_ready)
-    {
-        s_hb_tick = now;
-        return;
-    }
-
-    if ((u16)(now - s_hb_tick) >= FS_DTU_HEARTBEAT_MS)
-    {
-        s_hb_tick = now;
-        (void)FS_DTU_SendHeartbeatInternal();
-    }
 }
 
 /**

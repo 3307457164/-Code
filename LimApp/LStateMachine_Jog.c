@@ -10,7 +10,7 @@
 
 extern u8 g_lang_cn;
 
-#define LJOG_FREQ_HZ       30.0f
+#define LJOG_FREQ_HZ       50.0f
 #define LJOG_STATUS_MS     50u
 
 #define LJOG_ARROW_UP_X    32

@@ -109,10 +109,13 @@ StateEntry_t code g_state_entry[] = {
 };
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
+#define ENC_LIMIT_ON_DEG   1.0f
+#define ENC_LIMIT_OFF_DEG  1.3f
 
-static u8 SM_AngleAtLimit(float raw, float target)
+static u8 SM_AngleAtLimit(float raw, float target, u8 was_active)
 {
     float d = raw - target;
+    float limit;
 
     if (d > 180.0f)
         d -= 360.0f;
@@ -121,7 +124,9 @@ static u8 SM_AngleAtLimit(float raw, float target)
 
     if (d < 0.0f)
         d = -d;
-    return (d <= 0.5f) ? 1 : 0;
+
+    limit = was_active ? ENC_LIMIT_OFF_DEG : ENC_LIMIT_ON_DEG;
+    return (d <= limit) ? 1 : 0;
 }
 
 u8 SM_TakeCloudResult(void)
@@ -136,8 +141,10 @@ void SM_UpdateEncoderLimitOutput(float raw)
     u8 upper_active;
     u8 lower_active;
 
-    upper_active = g_enc_lim_up_set ? SM_AngleAtLimit(raw, g_lim_up) : 0;
-    lower_active = g_enc_lim_dn_set ? SM_AngleAtLimit(raw, g_lim_dn) : 0;
+    LimitOutput_GetState(&upper_active, &lower_active);
+
+    upper_active = g_enc_lim_up_set ? SM_AngleAtLimit(raw, g_lim_up, upper_active) : 0;
+    lower_active = g_enc_lim_dn_set ? SM_AngleAtLimit(raw, g_lim_dn, lower_active) : 0;
     LimitOutput_Update(upper_active, lower_active);
 }
 /**
