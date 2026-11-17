@@ -4,9 +4,10 @@
 #include "Type_def.h"
 #include "Queue.h"
 #include "Motor.h"
-#define CLOUD_RESULT_NONE    0
-#define CLOUD_RESULT_OK      1
-#define CLOUD_RESULT_REJECT  2
+/* 云端命令执行结果 */
+#define CLOUD_RESULT_NONE    0   /* 尚未产生结果 */
+#define CLOUD_RESULT_OK      1   /* 状态机已成功执行 */
+#define CLOUD_RESULT_REJECT  2   /* 前置条件或当前状态不允许 */
 
 /* ── 状态枚举 ── */
 typedef enum {
@@ -33,9 +34,9 @@ typedef enum {
     EVENT_PASSWORD_OK,
     EVENT_RUN_COMPLETE,
     EVENT_CAMERA_OBSTACLE,
-    EVENT_CLOUD_OPEN,
-    EVENT_CLOUD_CLOSE,
-    EVENT_CLOUD_STOP,
+    EVENT_CLOUD_OPEN,          /* 云端开门，仅 Work 转换表有效 */
+    EVENT_CLOUD_CLOSE,         /* 云端关门，仅 Work 转换表有效 */
+    EVENT_CLOUD_STOP,          /* 云端停止，仅 Running 转换表有效 */
 } AppEvent_t;
 
 /* ── 转换表条目 ── */
@@ -59,7 +60,16 @@ void SM_Refresh_100ms(void);    /* 100ms 心跳：发起异步位置/速度读 */
 void SM_Poll(void);             /* 主循环每圈调用：推进异步读并刷界面 */
 void SM_UpdateEncoderLimitOutput(float raw); /* 按当前角度更新限位到位输出 */
 void SM_QueueInit(void);
+/**
+ * @brief  取走编码器状态机最近一次云端命令结果
+ */
 u8 SM_TakeCloudResult(void);
+
+/**
+ * @brief  读取最近一次有效编码器位置
+ * @param  pos 输出位置，允许为空
+ * @return 1=位置有效，0=位置无效
+ */
 u8 SM_GetLastPosition(float *pos);
 
 #endif

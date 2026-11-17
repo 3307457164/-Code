@@ -109,8 +109,8 @@ StateEntry_t code g_state_entry[] = {
 };
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
-#define ENC_LIMIT_ON_DEG   1.0f
-#define ENC_LIMIT_OFF_DEG  1.3f
+#define ENC_LIMIT_ON_DEG   1.0f   /* 误差进入 1.0° 时置为到位 */
+#define ENC_LIMIT_OFF_DEG  1.3f   /* 误差超过 1.3° 时解除到位 */
 
 static u8 SM_AngleAtLimit(float raw, float target, u8 was_active)
 {

@@ -39,5 +39,8 @@ void LSM_Run(void);
 void LSM_Tick(void);
 LSM_State_t LSM_GetState(void);
 
+/**
+ * @brief  取走限位模式状态机最近一次云端命令结果
+ */
 u8 LSM_TakeCloudResult(void);
 #endif

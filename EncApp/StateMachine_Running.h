@@ -17,6 +17,14 @@ AppState_t Running_StartOpen(void);
 AppState_t Running_StartClose(void);
 AppState_t Running_OnCameraObstacle(void);   /* 摄像头急停：停电机并回 Work */
 void Running_OnPosUpdate(float raw);   /* 每读到一次位置就喂一次 */
+/**
+ * @brief  云端停止：停机并返回 Work
+ */
 AppState_t Running_OnCloudStop(void);
+
+/**
+ * @brief  获取当前运行方向
+ * @return RUN_MODE_OPEN/RUN_MODE_CLOSE/RUN_MODE_STOP
+ */
 u8 Running_GetMode(void);
 #endif

@@ -21,16 +21,19 @@
 #define LOGIC_STATE_ESTOP       6
 #define LOGIC_STATE_UNKNOWN     7
 
+/**
+ * @brief 应用层只读状态快照
+ */
 typedef struct
 {
-    u8 mode;
-    u8 state;
-    u8 emergency;
-    u8 direction;
-    u8 position_valid;
-    float position;
-    u8 upper_limit;
-    u8 lower_limit;
+    u8 mode;            /* CONTROL_ENCODER 或 CONTROL_LIMIT */
+    u8 state;           /* LOGIC_STATE_xxx */
+    u8 emergency;       /* 1=急停已锁存 */
+    u8 direction;       /* 1=开门，2=关门，0=停止 */
+    u8 position_valid;  /* 1=position 有效 */
+    float position;     /* 编码器显示角度 */
+    u8 upper_limit;     /* 1=上限位到位 */
+    u8 lower_limit;     /* 1=下限位到位 */
 } Logic_StatusSnapshot_t;
 
 /**
@@ -57,7 +60,17 @@ u8 Logic_IsWork(void);
  */
 u8 Logic_IsRunning(void);
 
+/**
+ * @brief  获取当前应用状态快照
+ * @param  snapshot 输出快照，不能为空
+ * @note   本函数只读取状态，不会触发任何动作。
+ */
 void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot);
+
+/**
+ * @brief  取走一次云端命令执行结果
+ * @return CLOUD_RESULT_NONE/OK/REJECT
+ */
 u8 Logic_TakeCloudResult(void);
 
 #endif

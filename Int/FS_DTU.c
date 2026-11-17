@@ -1,29 +1,14 @@
 /**
  * @file    FS_DTU.c
- * @brief   飞思创 MQTT 透传接口实现
+ * @brief   飞思创 MQTT 透传 ASCII 协议实现
  *
- * 硬件：
- *   UART4，P0.2=RX4，P0.3=TX4，115200 8N1。
+ * 当前协议只使用 C/A/S 三类业务帧：
+ *   $C,<序号>,<命令>,<参数>,<CRC8>\r\n
+ *   $A,<序号>,<结果>,<参数>,<CRC8>\r\n
+ *   $S,<序号>,<状态>,<参数>,<CRC8>\r\n
  *
- * MQTT 主题：
- *   订阅：door/${IMEI}/cmd
- *   发布：door/${IMEI}/state
- *
- * ASCII 帧格式：
- *   云端下发：$C,<序号>,<命令>,<参数>,<CRC8>\r\n
- *   设备 ACK：$A,<序号>,<结果>,<参数>,<CRC8>\r\n
- *   设备状态：$S,<序号>,<状态>,<参数>,<CRC8>\r\n
- *   设备心跳：$H,<序号>,PING,0,<CRC8>\r\n
- *
- * CRC8：
- *   多项式 0x07，初值 0x00。
- *   从类型字符开始计算，到参数字段结束。
- *
- * 示例：
- *   $C,00001,OPEN,0,73\r\n
- *   $A,00001,OK,0,98\r\n
- *   $S,00002,DOOR=OPEN,POS=100,67\r\n
- *   $H,00003,PING,0,B7\r\n
+ * 模块负责 MQTT 连接和订阅/发布，MCU 只处理 UART4 上的 ASCII 数据。
+ * 当前产品不发送应用层 $H 心跳。
  */
 #include "FS_DTU.h"
 #include "Config.h"
@@ -678,7 +663,7 @@ static u8 FS_DTU_SendFrame(u8 type, u16 seq,
 }
 
 /**
- * @brief  构造并发送内部心跳帧
+ * @brief  兼容保留：构造内部心跳帧
  *
  * @return FS_DTU_OK 表示发送成功，FS_DTU_FAIL 表示失败
  */
@@ -831,7 +816,7 @@ u8 FS_DTU_SendStatus(const char *status, const char *arg)
 }
 
 /**
- * @brief  发送心跳
+ * @brief  发送应用层心跳（兼容保留）
  *
  * @return FS_DTU_OK 表示发送成功，FS_DTU_FAIL 表示失败
  *
@@ -871,7 +856,7 @@ u8 FS_DTU_SendRaw(const char *text)
  *
  * @param  ready 1 表示已连接，0 表示未连接
  *
- * @note   从“未连接”变为“已连接”时，会重新开始心跳计时。
+ * @note   当前产品未启用应用层心跳，本接口保留用于兼容调试。
  */
 void FS_DTU_SetMqttReady(u8 ready)
 {

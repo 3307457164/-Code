@@ -21,6 +21,11 @@ void LimitOutput_Init(void);
  */
 void LimitOutput_Update(u8 upper_active, u8 lower_active);
 
+/**
+ * @brief  读取当前上下限位输出缓存
+ * @param upper_active 输出上限位状态，允许为空
+ * @param lower_active 输出下限位状态，允许为空
+ */
 void LimitOutput_GetState(u8 *upper_active, u8 *lower_active);
 
 #endif

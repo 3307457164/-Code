@@ -1,6 +1,12 @@
 /**
  * @file    Cloud.c
- * @brief   Cloud command dispatch and status reporting implementation.
+ * @brief   云端命令分发与状态上报实现。
+ *
+ * 当前业务流程：
+ *   1. 从 FS_DTU 获取完整 ASCII 命令；
+ *   2. 检查命令权限并投递云端专用事件；
+ *   3. 等待状态机返回真实执行结果；
+ *   4. 回复 ACK，并按需上报状态。
  */
 
 #include "Cloud.h"
@@ -24,6 +30,13 @@ static u8  s_status_req;
 static u16 s_status_req_tick;
 static char s_last_status[12];
 
+/**
+ * @brief  把命令字符串转换为云端专用事件。
+ *
+ * @param  cmd 命令字符串
+ *
+ * @return 对应事件，未知命令返回 EVENT_NONE
+ */
 static u8 Cloud_EventForCommand(const char *cmd)
 {
     if (strcmp(cmd, "OPEN") == 0)
@@ -35,6 +48,13 @@ static u8 Cloud_EventForCommand(const char *cmd)
     return EVENT_NONE;
 }
 
+/**
+ * @brief  检查命令是否允许在当前状态执行。
+ *
+ * @param  cmd 命令字符串
+ *
+ * @return 1=允许投递，0=拒绝
+ */
 static u8 Cloud_CommandCanStart(const char *cmd)
 {
     if (strcmp(cmd, "OPEN") == 0 || strcmp(cmd, "CLOSE") == 0)
@@ -46,6 +66,13 @@ static u8 Cloud_CommandCanStart(const char *cmd)
     return 0;
 }
 
+/**
+ * @brief  把应用状态快照转换为云端状态名称。
+ *
+ * @param  st 应用状态快照
+ *
+ * @return 状态名称字符串
+ */
 static const char *Cloud_StatusName(const Logic_StatusSnapshot_t *st)
 {
     if (st->emergency)
@@ -81,6 +108,15 @@ static const char *Cloud_StatusName(const Logic_StatusSnapshot_t *st)
     return "UNKNOWN";
 }
 
+/**
+ * @brief  生成状态帧的位置参数。
+ *
+ * @param  out     输出缓冲区
+ * @param  max_len 输出缓冲区长度
+ * @param  st      应用状态快照
+ *
+ * @note   编码器模式输出 POS=x.x；机械模式或位置无效时输出 POS=NA。
+ */
 static void Cloud_BuildPositionArg(char *out, u8 max_len,
                                    const Logic_StatusSnapshot_t *st)
 {
@@ -128,6 +164,9 @@ static void Cloud_BuildPositionArg(char *out, u8 max_len,
     out[whole] = 0;
 }
 
+/**
+ * @brief  立即读取并发送当前状态。
+ */
 static void Cloud_SendStatus(void)
 {
     Logic_StatusSnapshot_t st;
@@ -145,6 +184,11 @@ static void Cloud_SendStatus(void)
     s_status_tick = now;
 }
 
+/**
+ * @brief  根据状态变化和上报周期决定是否发送状态。
+ *
+ * @param  force 1=强制发送，0=仅在状态变化或 Running 周期到达时发送
+ */
 static void Cloud_ReportStatus(u8 force)
 {
     Logic_StatusSnapshot_t st;
@@ -165,12 +209,20 @@ static void Cloud_ReportStatus(u8 force)
     }
 }
 
+/**
+ * @brief  请求在 ACK 发送完成后延迟上报状态。
+ */
 static void Cloud_RequestStatus(void)
 {
     s_status_req = 1;
     s_status_req_tick = SysTick_GetTick();
 }
 
+/**
+ * @brief  处理延迟状态请求。
+ *
+ * @note   与 ACK 间隔一定时间，避免模块把连续两帧合并或丢弃。
+ */
 static void Cloud_ServiceStatusRequest(void)
 {
     if (!s_status_req)
@@ -186,6 +238,9 @@ static void Cloud_ServiceStatusRequest(void)
     Cloud_ReportStatus(1);
 }
 
+/**
+ * @brief  等待并处理上一条云端命令的执行结果。
+ */
 static void Cloud_HandlePending(void)
 {
     u8 result;
@@ -220,6 +275,9 @@ static void Cloud_HandlePending(void)
     s_pending = 0;
 }
 
+/**
+ * @brief  获取并处理所有已解析的云端命令。
+ */
 static void Cloud_HandleCommands(void)
 {
     FS_DTU_Command_t cmd;
@@ -266,6 +324,9 @@ static void Cloud_HandleCommands(void)
     }
 }
 
+/**
+ * @brief  初始化云端命令与状态上报模块。
+ */
 void Cloud_Init(void)
 {
     Logic_StatusSnapshot_t st;
@@ -281,6 +342,9 @@ void Cloud_Init(void)
     (void)Logic_TakeCloudResult();
 }
 
+/**
+ * @brief  云端任务，必须在主循环中持续调用。
+ */
 void Cloud_Task(void)
 {
     Cloud_HandlePending();

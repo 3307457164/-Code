@@ -24,7 +24,15 @@ LSM_State_t LRunning_ResumeOpen(void);
 LSM_State_t LRunning_ResumeClose(void);
 LSM_State_t LRunning_OnReturn(void);
 LSM_State_t LRunning_OnComplete(void);
+/**
+ * @brief  云端停止：频率停机并返回 Work
+ */
 LSM_State_t LRunning_OnCloudStop(void);
+
+/**
+ * @brief  获取当前运行方向
+ * @return LSM_RUN_OPEN/LSM_RUN_CLOSE，0=已停止
+ */
 u8 LRunning_GetMode(void);
 
 #endif

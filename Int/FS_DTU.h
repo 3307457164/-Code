@@ -1,40 +1,26 @@
 /**
  * @file    FS_DTU.h
- * @brief   飞思创 MQTT 透传接口
+ * @brief   飞思创 MQTT 透传 ASCII 协议接口
  *
  * MQTT 主题：
  *   模块订阅：door/${IMEI}/cmd
  *   模块发布：door/${IMEI}/state
  *
+ * 当前使用的帧类型：
+ *   C：云端下发命令
+ *   A：设备回复 ACK
+ *   S：设备主动上报状态
+ *
+ * 帧格式：
+ *   $C,<序号>,<命令>,<参数>,<CRC8>\r\n
+ *   $A,<序号>,<结果>,<参数>,<CRC8>\r\n
+ *   $S,<序号>,<状态>,<参数>,<CRC8>\r\n
+ *
  * 说明：
- *   模块使用 MQTT 透传，MCU 只负责收发下面的 ASCII 帧。
- *   设备身份由 MQTT 主题中的 IMEI 表示，payload 不再携带设备 ID。
- *
- * ASCII 帧格式：
- *   云端下发命令：
- *     $C,<序号>,<命令>,<参数>,<CRC8>\r\n
- *
- *   设备回复 ACK：
- *     $A,<序号>,<结果>,<参数>,<CRC8>\r\n
- *
- *   设备上报状态：
- *     $S,<序号>,<状态>,<参数>,<CRC8>\r\n
- *
- *   设备心跳：
- *     $H,<序号>,PING,0,<CRC8>\r\n
- *
- * 字段说明：
- *   序号：1~99999，固定输出 5 位十进制
- *   命令：OPEN、CLOSE、STOP、GET_STATUS 等
- *   参数：无参数时使用 "0"
- *   CRC8：多项式 0x07，初值 0x00
- *         从类型字符开始计算，到参数字段结束
- *
- * 示例：
- *   $C,00001,OPEN,0,73\r\n
- *   $A,00001,OK,0,98\r\n
- *   $S,00002,DOOR=OPEN,POS=100,67\r\n
- *   $H,00003,PING,0,B7\r\n
+ *   1. 当前产品不发送 $H 应用层心跳；
+ *   2. 设备身份由 MQTT 主题中的 IMEI 表示；
+ *   3. 序号为 1~99999 的 5 位十进制；
+ *   4. CRC8 多项式为 0x07，初值为 0x00。
  */
 #ifndef __FS_DTU_H
 #define __FS_DTU_H
@@ -72,8 +58,7 @@ void FS_DTU_Init(void);
  * @brief  FS_DTU 周期任务
  *
  * @note   必须在主循环中持续调用。
- * @note   本函数负责接收 UART4 数据、解析行、处理重复命令，
- *         并在 MQTT 已连接时发送心跳。
+ * @note   本函数负责接收 UART4 数据、解析命令行并处理重复命令。
  */
 void FS_DTU_Task(void);
 
@@ -112,11 +97,11 @@ u8 FS_DTU_SendAck(u16 seq, const char *result);
 u8 FS_DTU_SendStatus(const char *status, const char *arg);
 
 /**
- * @brief  发送心跳
+ * @brief  发送应用层心跳（兼容保留）
  *
  * @return FS_DTU_OK 表示已发送，FS_DTU_FAIL 表示未发送
  *
- * @note   只有 FS_DTU_SetMqttReady(1) 后才会真正发送。
+ * @note   当前产品不使用应用层心跳，本接口保留用于兼容调试。
  */
 u8 FS_DTU_SendHeartbeat(void);
 
@@ -138,7 +123,7 @@ u8 FS_DTU_SendRaw(const char *text);
  * @param  ready 1 表示 MQTT 已连接，0 表示未连接
  *
  * @note   后续模块配置层收到连接成功事件后调用本函数。
- * @note   未连接时周期任务不会发送心跳。
+ * @note   当前产品未调用本接口，保留用于兼容调试。
  */
 void FS_DTU_SetMqttReady(u8 ready);
 

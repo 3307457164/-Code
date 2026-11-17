@@ -222,6 +222,10 @@ void Logic_Run(void)
     g_app_run[g_control_mode]();
 }
 
+/**
+ * @brief  获取当前应用只读状态快照
+ * @param  snapshot 输出快照，不能为空
+ */
 void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
 {
     float raw_pos;
@@ -307,6 +311,9 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
     }
 }
 
+/**
+ * @brief  取走当前控制模式的云端命令执行结果
+ */
 u8 Logic_TakeCloudResult(void)
 {
     if (g_control_mode == CONTROL_ENCODER)
