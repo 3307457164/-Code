@@ -4,8 +4,8 @@
 #include "Key.h"
 #include "OLED.h"
 
-#define ESTOP_TITLE_CN  "\xBD\xF4\xBC\xB1\xCD\xA3\xD6\xB9"
-#define ESTOP_HOLD_CN   "\xB3\xA4\xB0\xB4\xC8\xB7\xC8\xCF"
+#define ESTOP_TITLE_CN  "紧急停止"
+#define ESTOP_HOLD_CN   "长按确认"
 
 
 static u16 g_pos_tick;
@@ -58,7 +58,7 @@ static void Logic_EmergencyEnter(void)
 {
     g_emergency_stopped = 1;
 
-
+    LRunning_PositionStop();
     Motor_EmergencyStop();
     Logic_ClearEventQueue();
     Key_ClearAll();
@@ -355,4 +355,23 @@ u8 Logic_IsRunning(void)
 
 
     return (LSM_GetState() == LSM_STATE_RUNNING);
+}
+
+/**
+ * @brief 判断当前是否可启动或切换到指定方向
+ */
+u8 Logic_CanStartDirection(u8 dir)
+{
+    u8 mode;
+
+    if (EmergencyStop_IsLatched() || g_emergency_stopped)
+        return 0;
+    if (Logic_IsWork())
+        return 1;
+    if (!Logic_IsRunning())
+        return 0;
+
+    mode = (g_control_mode == CONTROL_ENCODER) ?
+           Running_GetMode() : LRunning_GetMode();
+    return (mode != dir) ? 1 : 0;
 }

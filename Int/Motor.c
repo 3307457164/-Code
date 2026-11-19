@@ -536,6 +536,37 @@ u8 Motor_AsyncPollStatus(u16 *status)
 
     return 1;
 }
+
+/**
+ * @brief 启动一次诊断数据块读取
+ * @note  连续读取 0x14~0x23：输出功率、Iq、Id、母线电压
+ */
+u8 Motor_AsyncReadTelemetry(void)
+{
+    return Motor_AsyncStart(REG_TELEM_START, REG_TELEM_LEN);
+}
+
+/**
+ * @brief 完成一次诊断数据块读取
+ * @param telem 输出数据，不能为空
+ * @return 1=读取完成 0=仍在进行或读取失败
+ */
+u8 Motor_AsyncPollTelemetry(Motor_Telemetry_t *telem)
+{
+    u8 dat[REG_TELEM_LEN];
+
+    if (telem == 0)
+        return 0;
+
+    if (!Motor_AsyncPoll(REG_TELEM_START, dat))
+        return 0;
+
+    telem->output_power = Motor_LittleToFloat(dat + 0);
+    telem->iq           = Motor_LittleToFloat(dat + 4);
+    telem->vbus         = Motor_LittleToFloat(dat + 12);
+    return 1;
+}
+
 /**
  * @brief 读取设备地址（0x54，1 字节）
  * @param addr 输出设备地址

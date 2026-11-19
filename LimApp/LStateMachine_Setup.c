@@ -75,6 +75,12 @@ static u8  g_pend_limit_slow_up_spd;
 static u8  g_pend_limit_slow_dn_spd;
 static u16 g_pend_limit_slow_up_cm;
 static u16 g_pend_limit_slow_dn_cm;
+static u32 g_pend_limit_slow_up_total_ms;
+static u32 g_pend_limit_slow_dn_total_ms;
+static u8  g_pend_limit_slow_up_freq;
+static u8  g_pend_limit_slow_dn_freq;
+static u8  g_pend_travel_up_set;
+static u8  g_pend_travel_dn_set;
 static u8  g_pend_motor_rev;
 static u8  g_lsetup_turn;
 
@@ -564,6 +570,8 @@ static void LSetup_RefreshSlowRatios(void)
  */
 static void LSetup_CommitPending(void)
 {
+    u8 dir_changed = (g_pend_motor_rev != g_motor_rev) ? 1 : 0;
+
     Param_SetMotorDir(g_pend_motor_rev);
     g_limit_door_height_cm = g_pend_limit_door_height_cm;
     g_limit_run_spd        = g_pend_limit_run_spd;
@@ -572,6 +580,28 @@ static void LSetup_CommitPending(void)
     g_limit_slow_up_cm     = g_pend_limit_slow_up_cm;
     g_limit_slow_dn_cm     = g_pend_limit_slow_dn_cm;
     g_pend_motor_rev       = g_motor_rev;
+
+    if (dir_changed)
+    {
+        g_pend_travel_up_set = 0;
+        g_pend_travel_dn_set = 0;
+    }
+    else
+    {
+        if (g_pend_travel_up_set)
+        {
+            g_limit_slow_up_total_ms = g_pend_limit_slow_up_total_ms;
+            g_limit_slow_up_freq     = g_pend_limit_slow_up_freq;
+            g_pend_travel_up_set = 0;
+        }
+        if (g_pend_travel_dn_set)
+        {
+            g_limit_slow_dn_total_ms = g_pend_limit_slow_dn_total_ms;
+            g_limit_slow_dn_freq     = g_pend_limit_slow_dn_freq;
+            g_pend_travel_dn_set = 0;
+        }
+    }
+
     LSetup_RefreshSlowRatios();
 }
 
@@ -603,8 +633,13 @@ static void LSetup_EnterEdit(void)
  */
 void LSetup_Entry(void)
 {
+    u8 keep_pending = 0;
+
     if (g_lsetup_keep_index == 1)   /* 只有显式置 1 才保留（xdata 上电是垃圾值） */
+    {
+        keep_pending = 1;
         g_lsetup_keep_index = 0;
+    }
     else
         g_lsetup_index = 0;
 
@@ -616,13 +651,22 @@ void LSetup_Entry(void)
     g_lsetup_save_show = 0;
     g_lsetup_save_tick = 0;
 
-    g_pend_limit_door_height_cm = g_limit_door_height_cm;
-    g_pend_limit_run_spd        = g_limit_run_spd;
-    g_pend_limit_slow_up_spd    = g_limit_slow_up_spd;
-    g_pend_limit_slow_dn_spd    = g_limit_slow_dn_spd;
-    g_pend_limit_slow_up_cm     = g_limit_slow_up_cm;
-    g_pend_limit_slow_dn_cm     = g_limit_slow_dn_cm;
-    g_pend_motor_rev            = g_motor_rev;
+    if (!keep_pending)
+    {
+        g_pend_limit_door_height_cm = g_limit_door_height_cm;
+        g_pend_limit_run_spd        = g_limit_run_spd;
+        g_pend_limit_slow_up_spd    = g_limit_slow_up_spd;
+        g_pend_limit_slow_dn_spd    = g_limit_slow_dn_spd;
+        g_pend_limit_slow_up_cm     = g_limit_slow_up_cm;
+        g_pend_limit_slow_dn_cm     = g_limit_slow_dn_cm;
+        g_pend_limit_slow_up_total_ms = g_limit_slow_up_total_ms;
+        g_pend_limit_slow_dn_total_ms = g_limit_slow_dn_total_ms;
+        g_pend_limit_slow_up_freq = g_limit_slow_up_freq;
+        g_pend_limit_slow_dn_freq = g_limit_slow_dn_freq;
+        g_pend_travel_up_set = 0;
+        g_pend_travel_dn_set = 0;
+        g_pend_motor_rev            = g_motor_rev;
+    }
 
     LSetup_DrawMenu();
 }
@@ -633,6 +677,28 @@ void LSetup_Entry(void)
 void LSetup_KeepIndex(void)
 {
     g_lsetup_keep_index = 1;
+}
+
+/**
+ * @brief 记录本次行程标定结果，等待设置菜单长按保存
+ * @param up 1=上行程 0=下行程
+ * @param total_ms 该方向全程运行时间
+ * @param freq 标定时的频率
+ */
+void LSetup_SetTravelCalibration(u8 up, u32 total_ms, u8 freq)
+{
+    if (up)
+    {
+        g_pend_limit_slow_up_total_ms = total_ms;
+        g_pend_limit_slow_up_freq = freq;
+        g_pend_travel_up_set = 1;
+    }
+    else
+    {
+        g_pend_limit_slow_dn_total_ms = total_ms;
+        g_pend_limit_slow_dn_freq = freq;
+        g_pend_travel_dn_set = 1;
+    }
 }
 
 /**
@@ -666,6 +732,7 @@ static void LSetup_ResetFactory(void)
 
 static u8 LSetup_HasPending(void)
 {
+    if (g_pend_travel_up_set || g_pend_travel_dn_set) return 1;
     if (g_pend_limit_door_height_cm != g_limit_door_height_cm) return 1;
     if (g_pend_motor_rev != g_motor_rev) return 1;
     if (g_pend_limit_run_spd != g_limit_run_spd) return 1;

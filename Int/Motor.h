@@ -20,6 +20,8 @@
 #define REG_OPERATION_MODE   0x02
 #define REG_TARGET_SPEED     0x0C
 #define REG_TARGET_POSITION  0x10
+#define REG_TELEM_START      0x14
+#define REG_TELEM_LEN        16
 #define REG_CUR_POSITION     0x30
 
 /* ----限位开关开关状态在寄存器中的位---- */
@@ -30,6 +32,16 @@
 /* ---- 控制模式 ---- */
 #define MODE_FREQ      1 //频率模式
 #define MODE_POSITION  7 //位置模式
+
+/**
+ * @brief 变频器诊断数据快照
+ */
+typedef struct
+{
+    float output_power;   /* 输出功率，单位 W */
+    float iq;             /* 转矩电流，单位 A */
+    float vbus;           /* 直流母线电压，单位 V */
+} Motor_Telemetry_t;
 
 /* ---- 响应超时 (ms) ---- */
 #define MOTOR_RESP_TIMEOUT       50
@@ -51,6 +63,8 @@ u8   Motor_AsyncBusy(void);//检查是否正在异步读
 u8   Motor_AsyncPollPos(float *pos);//主循环调用,异步读实现函数
 u8   Motor_AsyncReadStatus(void);//启动异步读限位状态
 u8   Motor_AsyncPollStatus(u16 *status);//主循环调用,完成异步限位读取
+u8   Motor_AsyncReadTelemetry(void);//启动异步读诊断数据
+u8   Motor_AsyncPollTelemetry(Motor_Telemetry_t *telem);//完成异步诊断读取
 void Motor_FreqJogStart(float freq_hz);//按键点动：非阻塞启动频率输出
 void Motor_FreqJogCancel(void);//取消尚未完成的频率点动命令
 void Motor_FreqJogPoll(void);//主循环推进频率点动命令

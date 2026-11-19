@@ -35,4 +35,14 @@ LSM_State_t LRunning_OnCloudStop(void);
  */
 u8 LRunning_GetMode(void);
 
+/* 机械限位模式估算位置：0=下限位，1000=上限位 */
+void LRunning_PositionReset(void);
+void LRunning_PositionTick(void);
+void LRunning_PositionStart(u8 dir, u8 speed);
+void LRunning_PositionSetSpeed(u8 speed);
+void LRunning_PositionStop(void);
+void LRunning_ObserveLimits(u8 dir, u8 upper, u8 lower);
+u8   LRunning_PositionValid(void);
+u16  LRunning_PositionGet(void);
+
 #endif

@@ -12,6 +12,9 @@ extern u8 g_lang_cn;
 /* 时间显示：毫秒转 秒.十分位 */
 #define RUN_SECS(ms)  (long)((ms) / 1000u), (u16)(((ms) % 1000u) / 100u)
 
+/* 机械模式没有角度反馈，反向启动前等待旧方向停稳 */
+#define LRUN_REVERSE_WAIT_MS  800u
+
 static u8  g_run_mode;         /* 当前运行方向 */
 static u8  g_status_tick;      /* 限位状态轮询计数 */
 static u16 g_run_last_tick;    /* 上次采样 SysTick(1ms) */
@@ -21,6 +24,149 @@ static u32 g_run_timeout_ms;   /* 运行超时时间(ms) */
 static u8  g_slow_done;        /* 1=已切换到缓行速度 */
 static u8  g_disp_spd;         /* 界面显示的速度(Hz) */
 static u8  g_run_paused;       /* 1=停止界面暂停中 */
+static u8  g_rev_pend;         /* 1=已停机，等待反向启动 */
+static u8  g_rev_dir;          /* 待启动方向 */
+static u16 g_rev_tick;         /* 停机开始时间 */
+
+static u16 s_pos_milli;        /* 估算位置：0=下限位，1000=上限位 */
+static u8  s_pos_valid;        /* 1=已建立位置基准 */
+static u8  s_track_dir;        /* 当前估算方向 */
+static u8  s_track_speed;      /* 当前估算速度(Hz) */
+static u16 s_track_tick;       /* 上次位置积分时间 */
+static u32 s_track_frac;       /* 位置积分余数 */
+
+/**
+ * @brief 返回当前方向整程标定的频率时间积
+ */
+static u32 LRunning_PositionDen(void)
+{
+    u32 total_ms;
+    u8  freq;
+
+    if (s_track_dir == LSM_RUN_OPEN)
+    {
+        total_ms = g_limit_slow_up_total_ms;
+        freq = g_limit_slow_up_freq;
+    }
+    else
+    {
+        total_ms = g_limit_slow_dn_total_ms;
+        freq = g_limit_slow_dn_freq;
+    }
+
+    if (total_ms == 0 || freq == 0)
+        return 0;
+    return total_ms * (u32)freq;
+}
+
+/**
+ * @brief 按当前速度和时间累加估算位置
+ */
+static void LRunning_PositionTickInternal(void)
+{
+    u32 den;
+    u32 num;
+    u16 delta;
+    u16 now;
+    u16 dt;
+
+    now = SysTick_GetTick();
+    dt = (u16)(now - s_track_tick);
+    s_track_tick = now;
+
+    if (s_track_dir == 0 || s_track_speed == 0 || !s_pos_valid)
+        return;
+
+    den = LRunning_PositionDen();
+    if (den == 0)
+        return;
+
+    num = s_track_frac + (u32)dt * s_track_speed * 1000u;
+    delta = (u16)(num / den);
+    s_track_frac = num % den;
+    if (delta == 0)
+        return;
+
+    if (s_track_dir == LSM_RUN_OPEN)
+    {
+        if (delta >= (u16)(1000u - s_pos_milli))
+            s_pos_milli = 1000;
+        else
+            s_pos_milli += delta;
+    }
+    else
+    {
+        if (delta >= s_pos_milli)
+            s_pos_milli = 0;
+        else
+            s_pos_milli -= delta;
+    }
+}
+
+void LRunning_PositionReset(void)
+{
+    s_pos_milli = 0;
+    s_pos_valid = 0;
+    s_track_dir = 0;
+    s_track_speed = 0;
+    s_track_tick = SysTick_GetTick();
+    s_track_frac = 0;
+}
+
+void LRunning_PositionTick(void)
+{
+    LRunning_PositionTickInternal();
+}
+
+void LRunning_PositionStart(u8 dir, u8 speed)
+{
+    s_track_dir = dir;
+    s_track_speed = speed;
+    s_track_tick = SysTick_GetTick();
+    s_track_frac = 0;
+}
+
+void LRunning_PositionSetSpeed(u8 speed)
+{
+    LRunning_PositionTickInternal();
+    s_track_speed = speed;
+    s_track_tick = SysTick_GetTick();
+}
+
+void LRunning_PositionStop(void)
+{
+    LRunning_PositionTickInternal();
+    s_track_dir = 0;
+    s_track_speed = 0;
+    s_track_frac = 0;
+    g_rev_pend = 0;
+}
+
+void LRunning_ObserveLimits(u8 dir, u8 upper, u8 lower)
+{
+    if (upper && !lower && (dir == 0 || dir == LSM_RUN_OPEN))
+    {
+        s_pos_milli = 1000;
+        s_pos_valid = 1;
+        s_track_frac = 0;
+    }
+    else if (lower && !upper && (dir == 0 || dir == LSM_RUN_CLOSE))
+    {
+        s_pos_milli = 0;
+        s_pos_valid = 1;
+        s_track_frac = 0;
+    }
+}
+
+u8 LRunning_PositionValid(void)
+{
+    return s_pos_valid;
+}
+
+u16 LRunning_PositionGet(void)
+{
+    return s_pos_milli;
+}
 
 /**
  * @brief 按记忆数据预估本次全速运行总时间
@@ -86,10 +232,10 @@ static u16 LRunning_CalcRampCm(u32 total_ms, u8 cal_freq, u8 slow_spd)
 }
 
 /**
- * @brief 计算本次运行的实际缓行切换比例
+ * @brief 计算从目标限位开始的缓行切换距离（千分比）
  * @note 用户设置的是稳定缓行距离，此处额外计入固定 1 秒减速位移
  */
-static u16 LRunning_CalcSlowRatio(void)
+static u16 LRunning_CalcSwitchPos(void)
 {
     u16 height;
     u16 slow_cm;
@@ -119,7 +265,39 @@ static u16 LRunning_CalcSlowRatio(void)
     if (switch_cm >= (u32)height)
         return 0;
 
-    return (u16)(1000u - switch_cm * 1000u / (u32)height);
+    return (u16)(switch_cm * 1000u / (u32)height);
+}
+
+/**
+ * @brief 计算全速运行段占整程的比例
+ */
+static u16 LRunning_CalcSlowRatio(void)
+{
+    u16 switch_pos = LRunning_CalcSwitchPos();
+
+    if (switch_pos >= 1000)
+        return 0;
+    return (u16)(1000u - switch_pos);
+}
+
+/**
+ * @brief 根据当前位置判断是否应进入缓行
+ */
+static u8 LRunning_PositionNeedsSlow(void)
+{
+    u16 switch_pos;
+
+    if (!s_pos_valid)
+        return 0;
+
+    switch_pos = LRunning_CalcSwitchPos();
+    if (switch_pos == 0)
+        return 0;
+
+    if (g_run_mode == LSM_RUN_OPEN)
+        return (s_pos_milli >= (u16)(1000u - switch_pos)) ? 1 : 0;
+
+    return (s_pos_milli <= switch_pos) ? 1 : 0;
 }
 /**
  * @brief 按记忆比例换算本次运行的缓行切换时间
@@ -224,21 +402,75 @@ void LRunning_Entry(void)
 }
 
 /**
+ * @brief 停机等待结束后启动指定方向
+ */
+static LSM_State_t LRunning_Command(u8 dir)
+{
+    u8 speed = g_limit_run_spd;
+
+    LRunning_PositionStop();
+    g_rev_pend = 0;
+    g_run_mode = dir;
+
+    if (s_pos_valid && LRunning_PositionNeedsSlow())
+    {
+        speed = (dir == LSM_RUN_OPEN) ?
+                g_limit_slow_up_spd : g_limit_slow_dn_spd;
+        g_slow_done = 1;
+    }
+    else
+    {
+        g_slow_done = 0;
+    }
+
+    Motor_RunFreq((dir == LSM_RUN_OPEN) ? (float)speed : -(float)speed);
+    g_run_last_tick  = SysTick_GetTick();
+    g_run_elapsed_ms = 0;
+    g_run_paused     = 0;
+    g_slow_ms        = LRunning_CalcSlowMs();
+    g_run_timeout_ms = LRunning_CalcTimeoutMs();
+    g_disp_spd       = speed;
+    LRunning_PositionStart(dir, speed);
+    LRunning_Draw();
+    return LSM_STATE_RUNNING;
+}
+
+/**
+ * @brief 请求指定方向：运行中反方向时先停机并等待稳定
+ */
+static LSM_State_t LRunning_RequestDir(u8 dir)
+{
+    if (g_run_paused)
+        return LRunning_Command(dir);
+
+    if (g_rev_pend)
+    {
+        if (g_rev_dir == dir)
+            return LSM_STATE_RUNNING;
+
+        return LRunning_Command(dir);   /* 取消待反向，恢复原方向 */
+    }
+
+    if (g_run_mode == dir)
+        return LSM_STATE_RUNNING;
+
+    LRunning_PositionStop();
+    Motor_StopFreq();
+    g_rev_pend = 1;
+    g_rev_dir = dir;
+    g_rev_tick = SysTick_GetTick();
+    g_run_last_tick = g_rev_tick;
+    g_run_elapsed_ms = 0;
+    g_disp_spd = 0;
+    return LSM_STATE_RUNNING;
+}
+
+/**
  * @brief 启动开门：正频率
  */
 LSM_State_t LRunning_StartOpen(void)
 {
-    g_run_mode = LSM_RUN_OPEN;
-    Motor_RunFreq((float)g_limit_run_spd);
-
-    g_run_last_tick  = SysTick_GetTick();   /* 电机命令发完后开始计时 */
-    g_run_elapsed_ms = 0;
-    g_slow_done      = 0;
-    g_run_paused     = 0;
-    g_slow_ms        = LRunning_CalcSlowMs();
-    g_run_timeout_ms = LRunning_CalcTimeoutMs();
-    g_disp_spd       = g_limit_run_spd;
-    return LSM_STATE_RUNNING;
+    return LRunning_Command(LSM_RUN_OPEN);
 }
 
 /**
@@ -246,75 +478,23 @@ LSM_State_t LRunning_StartOpen(void)
  */
 LSM_State_t LRunning_StartClose(void)
 {
-    g_run_mode = LSM_RUN_CLOSE;
-    Motor_RunFreq(-(float)g_limit_run_spd);
-
-    g_run_last_tick  = SysTick_GetTick();   /* 电机命令发完后开始计时 */
-    g_run_elapsed_ms = 0;
-    g_slow_done      = 0;
-    g_run_paused     = 0;
-    g_slow_ms        = LRunning_CalcSlowMs();
-    g_run_timeout_ms = LRunning_CalcTimeoutMs();
-    g_disp_spd       = g_limit_run_spd;
-    return LSM_STATE_RUNNING;
+    return LRunning_Command(LSM_RUN_CLOSE);
 }
 
 /**
- * @brief 停止界面按同方向键：按当前进度继续运行
- * @note  未过缓行点按全速继续，已过缓行点直接按缓行速度继续
- */
-static void LRunning_ResumeMotor(void)
-{
-    if (g_slow_done || (g_slow_ms > 0 && g_run_elapsed_ms >= g_slow_ms))
-    {
-        g_slow_done = 1;
-        if (g_run_mode == LSM_RUN_OPEN)
-        {
-            Motor_RunFreq((float)g_limit_slow_up_spd);
-            g_disp_spd = g_limit_slow_up_spd;
-        }
-        else
-        {
-            Motor_RunFreq(-(float)g_limit_slow_dn_spd);
-            g_disp_spd = g_limit_slow_dn_spd;
-        }
-    }
-    else
-    {
-        if (g_run_mode == LSM_RUN_OPEN)
-            Motor_RunFreq((float)g_limit_run_spd);
-        else
-            Motor_RunFreq(-(float)g_limit_run_spd);
-        g_disp_spd = g_limit_run_spd;
-    }
-
-    g_run_last_tick = SysTick_GetTick();
-    g_run_paused    = 0;
-    LRunning_Draw();
-}
-
-/**
- * @brief 停止界面按上键：同方向继续开门
+ * @brief 上键：运行中先停稳再反向，停止页继续或反向
  */
 LSM_State_t LRunning_ResumeOpen(void)
 {
-    if (!g_run_paused || g_run_mode != LSM_RUN_OPEN)
-        return LSM_STATE_RUNNING;   /* 运行中或方向不同：忽略 */
-
-    LRunning_ResumeMotor();
-    return LSM_STATE_RUNNING;
+    return LRunning_RequestDir(LSM_RUN_OPEN);
 }
 
 /**
- * @brief 停止界面按下键：同方向继续关门
+ * @brief 下键：运行中先停稳再反向，停止页继续或反向
  */
 LSM_State_t LRunning_ResumeClose(void)
 {
-    if (!g_run_paused || g_run_mode != LSM_RUN_CLOSE)
-        return LSM_STATE_RUNNING;   /* 运行中或方向不同：忽略 */
-
-    LRunning_ResumeMotor();
-    return LSM_STATE_RUNNING;
+    return LRunning_RequestDir(LSM_RUN_CLOSE);
 }
 
 /**
@@ -322,9 +502,18 @@ LSM_State_t LRunning_ResumeClose(void)
  */
 LSM_State_t LRunning_OnReturn(void)
 {
+    if (g_rev_pend)
+    {
+        g_rev_pend = 0;
+        g_run_paused = 1;
+        LRunning_DrawStop();
+        return LSM_STATE_RUNNING;
+    }
+
     if (!g_run_paused)
     {
         Motor_StopFreq();
+        LRunning_PositionStop();
         g_run_paused = 1;
         LRunning_DrawStop();
         return LSM_STATE_RUNNING;
@@ -335,13 +524,15 @@ LSM_State_t LRunning_OnReturn(void)
 LSM_State_t LRunning_OnCloudStop(void)
 {
     Motor_StopFreq();
+    LRunning_PositionStop();
+    g_rev_pend = 0;
     g_run_paused = 1;
     return LSM_STATE_WORK;
 }
 
 u8 LRunning_GetMode(void)
 {
-    return g_run_paused ? 0 : g_run_mode;
+    return (g_run_paused || g_rev_pend) ? 0 : g_run_mode;
 }
 
 /**
@@ -351,6 +542,8 @@ LSM_State_t LRunning_OnComplete(void)
 {
     if (g_run_paused)
         return LSM_STATE_RUNNING;   /* 停止页忽略到位事件 */
+    LRunning_PositionStop();
+    g_rev_pend = 0;
     return LSM_STATE_WORK;
 }
 
@@ -361,6 +554,22 @@ void LRunning_Tick(void)
 {
     u16 st;
     u16 now;
+
+    if (g_rev_pend)
+    {
+        now = SysTick_GetTick();
+        if ((u16)(now - g_rev_tick) >= LRUN_REVERSE_WAIT_MS)
+        {
+            u8 dir = g_rev_dir;
+            g_rev_pend = 0;
+            (void)LRunning_Command(dir);
+        }
+        else
+        {
+            g_run_last_tick = now;
+        }
+        return;
+    }
 
     /* 停止界面：暂停计时，不轮询限位 */
     if (g_run_paused)
@@ -373,9 +582,12 @@ void LRunning_Tick(void)
     now = SysTick_GetTick();
     g_run_elapsed_ms += (u32)(u16)(now - g_run_last_tick);
     g_run_last_tick = now;
+    LRunning_PositionTick();
 
-    /* 到达缓行时间点：切换到上/下缓行速度 */
-    if (!g_slow_done && g_slow_ms > 0 && g_run_elapsed_ms >= g_slow_ms)
+    /* 有位置基准时按剩余距离切换缓行，否则使用时间兜底 */
+    if (!g_slow_done &&
+        ((s_pos_valid && LRunning_PositionNeedsSlow()) ||
+         (!s_pos_valid && g_slow_ms > 0 && g_run_elapsed_ms >= g_slow_ms)))
     {
         g_slow_done = 1;
         if (g_run_mode == LSM_RUN_OPEN)
@@ -388,6 +600,7 @@ void LRunning_Tick(void)
             Motor_RunFreq(-(float)g_limit_slow_dn_spd);
             g_disp_spd = g_limit_slow_dn_spd;
         }
+        LRunning_PositionSetSpeed(g_disp_spd);
         LRunning_Draw();
     }
 
@@ -395,6 +608,7 @@ void LRunning_Tick(void)
     if (g_run_elapsed_ms >= g_run_timeout_ms)
     {
         Motor_StopFreq();
+        LRunning_PositionStop();
         EnQueue(&event_queue, EVENT_RUN_COMPLETE);
         return;
     }
@@ -407,6 +621,9 @@ void LRunning_Tick(void)
         return;
 
     LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
+    LRunning_ObserveLimits(g_run_mode,
+                           LSM_UP_LIMIT_ACTIVE(st),
+                           LSM_DN_LIMIT_ACTIVE(st));
 
     /* 限位触发：立即补读一次确认，滤掉单次误读/抖动 */
     if ((g_run_mode == LSM_RUN_OPEN && LSM_UP_LIMIT_ACTIVE(st)) ||
@@ -419,6 +636,10 @@ void LRunning_Tick(void)
             (g_run_mode == LSM_RUN_CLOSE && LSM_DN_LIMIT_ACTIVE(st)))
         {
             Motor_StopFreq();
+            LRunning_PositionStop();
+            LRunning_ObserveLimits(g_run_mode,
+                                   LSM_UP_LIMIT_ACTIVE(st),
+                                   LSM_DN_LIMIT_ACTIVE(st));
             EnQueue(&event_queue, EVENT_RUN_COMPLETE);
             return;
         }

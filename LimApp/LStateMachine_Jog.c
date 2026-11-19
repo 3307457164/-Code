@@ -184,6 +184,7 @@ static void LJog_Stop(void)
     {
         s_move_dir = LJOG_MOVE_STOP;
         s_status_pending = 0;
+        LRunning_PositionStop();
         Motor_FreqJogCancel();
         Motor_StopFreq();
     }
@@ -214,6 +215,9 @@ static void LJog_TryStart(u8 dir)
         Motor_FreqJogStart(LJOG_FREQ_HZ);
     else
         Motor_FreqJogStart(-LJOG_FREQ_HZ);
+    LRunning_PositionStart((dir == LJOG_MOVE_UP) ?
+                           LSM_RUN_OPEN : LSM_RUN_CLOSE,
+                           (u8)LJOG_FREQ_HZ);
 }
 /**
  * @brief 进入电机点动页面
@@ -221,6 +225,7 @@ static void LJog_TryStart(u8 dir)
 void LJog_Entry(void)
 {
     Motor_FreqJogCancel();
+    LRunning_PositionStop();
 
     s_move_dir = LJOG_MOVE_STOP;
     s_up_active = 0;
@@ -246,6 +251,7 @@ void LJog_Tick(void)
     u16 now;
 
     Motor_FreqJogPoll();
+    LRunning_PositionTick();
     LJog_FrameTick();
 
     if (Motor_AsyncPollStatus(&st))
@@ -253,6 +259,11 @@ void LJog_Tick(void)
         s_status_pending = 0;
         LJog_UpdateStatus(st, 1);
         LimitOutput_Update(s_up_active, s_dn_active);
+        LRunning_ObserveLimits(
+            (s_move_dir == LJOG_MOVE_UP) ? LSM_RUN_OPEN :
+            ((s_move_dir == LJOG_MOVE_DOWN) ? LSM_RUN_CLOSE : 0),
+            s_up_active,
+            s_dn_active);
 
         if ((s_move_dir == LJOG_MOVE_UP && s_up_active) ||
             (s_move_dir == LJOG_MOVE_DOWN && s_dn_active))

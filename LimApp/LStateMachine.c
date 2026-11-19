@@ -15,6 +15,7 @@ static LSM_State_t g_state = LSM_STATE_WORK;
 static u16 g_limit_out_tick;
 static u8  g_limit_out_pending;
 static u8  s_cloud_result;
+static u8  s_position_inited;
 
 /**
  * @brief 限位状态枚举转中文名（日志用）
@@ -81,6 +82,8 @@ const LSM_TransItem_t code g_lsm_trans[] = {
 
     {LSM_STATE_RUNNING, EVENT_UP,         LRunning_ResumeOpen},
     {LSM_STATE_RUNNING, EVENT_DOWN,       LRunning_ResumeClose},
+    {LSM_STATE_RUNNING, EVENT_UP_PRESS,   LRunning_ResumeOpen},
+    {LSM_STATE_RUNNING, EVENT_DOWN_PRESS, LRunning_ResumeClose},
     {LSM_STATE_RUNNING, EVENT_BACK,     LRunning_OnReturn},
     {LSM_STATE_RUNNING, EVENT_RUN_COMPLETE,   LRunning_OnComplete},
     {LSM_STATE_RUNNING, EVENT_CLOUD_STOP, LRunning_OnCloudStop},
@@ -126,6 +129,11 @@ void LSM_Init(void)
     g_limit_out_tick = SysTick_GetTick();
     g_limit_out_pending = 0;
     s_cloud_result = CLOUD_RESULT_NONE;
+    if (!s_position_inited)
+    {
+        LRunning_PositionReset();
+        s_position_inited = 1;
+    }
     g_lsm_entry[g_state]();
 }
 
@@ -138,6 +146,9 @@ static void LSM_PollIdleLimitOutput(void)
     {
         g_limit_out_pending = 0;
         LimitOutput_Update(LSM_UP_LIMIT_ACTIVE(st), LSM_DN_LIMIT_ACTIVE(st));
+        LRunning_ObserveLimits(0,
+                               LSM_UP_LIMIT_ACTIVE(st),
+                               LSM_DN_LIMIT_ACTIVE(st));
     }
     else if (g_limit_out_pending && !Motor_AsyncBusy())
     {

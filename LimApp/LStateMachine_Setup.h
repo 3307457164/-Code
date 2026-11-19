@@ -5,6 +5,7 @@
 
 void LSetup_Entry(void);
 void LSetup_KeepIndex(void);
+void LSetup_SetTravelCalibration(u8 up, u32 total_ms, u8 freq);
 void LSetup_Tick(void);
 
 LSM_State_t LSetup_OnKeyUp(void);

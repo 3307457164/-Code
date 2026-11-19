@@ -61,6 +61,12 @@ u8 Logic_IsWork(void);
 u8 Logic_IsRunning(void);
 
 /**
+ * @brief 判断当前是否可启动或切换到指定方向
+ * @param dir 1=开门 2=关门
+ */
+u8 Logic_CanStartDirection(u8 dir);
+
+/**
  * @brief  获取当前应用状态快照
  * @param  snapshot 输出快照，不能为空
  * @note   本函数只读取状态，不会触发任何动作。
