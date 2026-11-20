@@ -157,7 +157,7 @@ static void LSetup_DrawMenu(void)
 
     y = (u8)(LSETUP_LIST_Y + (g_lsetup_index % LSETUP_PAGE_SIZE) * LSETUP_ROW_H);
     OLED_ReverseArea(0, y, 128, LSETUP_ROW_H);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -167,7 +167,7 @@ static void LSetup_DrawSave(void)
 {
     OLED_Clear();
     OLED_ShowString(48, 24, (char *)(g_lang_cn ? "保存" : "Save"), OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -186,7 +186,7 @@ static void LSetup_DrawLang(void)
         OLED_ShowString(0, 16, (char *)"按确认键切换中文", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"OK to switch CN", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -209,7 +209,7 @@ static void LSetup_DrawTurn(void)
         OLED_ShowString(40, 32, (char *)"Up:FWD", OLED_8X16);
         OLED_ShowString(40, 48, (char *)"Dn:REV", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 static void LSpeedToStr(u8 v)
@@ -476,7 +476,7 @@ static void LHeight_Draw(void)
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "门高:" : "DoorH:"), OLED_8X16);
     OLED_ShowNum(44, 24, g_height_val, 3, OLED_8X16);
     OLED_ShowString(68, 24, "cm", OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -623,7 +623,7 @@ static void LSetup_EnterEdit(void)
     {
         LSpeed_WheelInit();
         OLED_Clear();
-        OLED_UpdateArea(0, 0, 128, 64);
+        OLED_Update();
         LSpeed_Draw();
     }
 }
@@ -717,7 +717,7 @@ static void LSetup_DrawReset(void)
         OLED_ShowString(0, 16, (char *)"Factory reset?", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Hold OK / Back", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -758,7 +758,7 @@ static void LSetup_DrawExitPrompt(void)
         OLED_ShowString(0, 32, (char *)"Hold OK to save", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Back: discard", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 /**
  * @brief 设置界面心跳：保存提示倒计时 + 滚轮动画

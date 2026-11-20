@@ -2,7 +2,7 @@
  * @file    OLED.h
  * @brief   OLED SH1106 128x64 驱动 - 头文件
  *          硬件 I2C (P1.4/P1.5), 从机地址 0x78
- *          中文 GB2312 16x16 自动识别，ASCII 6x8 / 8x16
+ *          中文 GB2312 16x16 自动识别，ASCII 8x16
  */
 
 #ifndef __OLED_H
@@ -18,7 +18,6 @@
 
 /* ---- 字体尺寸 ---- */
 #define OLED_8X16       8
-#define OLED_6X8        6
 
 /* ---- 填充参数 ---- */
 #define OLED_UNFILLED   0
@@ -55,6 +54,7 @@ void OLED_ShowSignedFloatNum(u8 x, u8 y, double num, u8 int_len, u8 frac_len, u8
 
 /* ---- 位图 ---- */
 void OLED_ShowImage(u8 x, u8 y, u8 w, u8 h, u8 *img);
+void OLED_ShowImageFlipY(u8 x, u8 y, u8 w, u8 h, u8 *img);
 
 /* ---- 绘图 ---- */
 void OLED_DrawPoint(u8 x, u8 y);

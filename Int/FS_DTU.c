@@ -312,11 +312,13 @@ static u8 FS_DTU_AppendText(char *out, u8 *pos, const char *text)
  */
 static void FS_DTU_AppendSeq(char *out, u8 *pos, u16 seq)
 {
-    out[(*pos)++] = (char)('0' + ((seq / 10000) % 10));
-    out[(*pos)++] = (char)('0' + ((seq / 1000) % 10));
-    out[(*pos)++] = (char)('0' + ((seq / 100) % 10));
-    out[(*pos)++] = (char)('0' + ((seq / 10) % 10));
-    out[(*pos)++] = (char)('0' + (seq % 10));
+    u16 div = 10000u;
+
+    while (div != 0)
+    {
+        out[(*pos)++] = (char)('0' + (seq / div) % 10u);
+        div /= 10u;
+    }
 }
 
 /**

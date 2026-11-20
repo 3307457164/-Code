@@ -361,47 +361,28 @@ void OLED_DrawCircle(u8 x0, u8 y0, u8 r, u8 filled)
  * @param x    字符左上角 X 坐标（0~127）
  * @param y    字符左上角 Y 坐标（0~63）
  * @param ch   要显示的 ASCII 字符（0x20~0x7E）
- * @param size 字体：OLED_6X8 或 OLED_8X16
+ * @param size 固定使用 OLED_8X16
  */
 void OLED_ShowChar(u8 x, u8 y, char ch, u8 size)
 {
     u8 i, j;
-    u8 temp;
 
-    if (size == OLED_6X8) {
-        u8 idx;
-        OLED_ClearArea(x, y, 6, 8);   /* 先清格再画，防旧字残留重叠 */
-        if (ch == '%')
-            idx = 1;
-        else if (ch >= '0' && ch <= '9')
-            idx = (u8)(ch - '0' + 2);
-        else
-            idx = 0;
-        for (i = 0; i < 6; i++) {
-            temp = OLED_F6x8[idx][i];
-            for (j = 0; j < 8; j++) {
-                if (temp & (1 << j)) {
-                    OLED_DrawPoint(x + i, y + j);
-                }
+    if (size != OLED_8X16) ch = ' ';
+    if (ch < ' ' || ch > '~') ch = ' ';
+    OLED_ClearArea(x, y, 8, 16);  /* 先清格再画，防旧字残留重叠 */
+    /* 上半部分 */
+    for (i = 0; i < 8; i++) {
+        for (j = 0; j < 8; j++) {
+            if (OLED_F8x16[ch - ' '][i] & (1 << j)) {
+                OLED_DrawPoint(x + i, y + j);
             }
         }
-    } else {
-        if (ch < ' ' || ch > '~') ch = ' ';
-        OLED_ClearArea(x, y, 8, 16);  /* 先清格再画，防旧字残留重叠 */
-        /* 上半部分 */
-        for (i = 0; i < 8; i++) {
-            for (j = 0; j < 8; j++) {
-                if (OLED_F8x16[ch - ' '][i] & (1 << j)) {
-                    OLED_DrawPoint(x + i, y + j);
-                }
-            }
-        }
-        /* 下半部分 */
-        for (i = 0; i < 8; i++) {
-            for (j = 0; j < 8; j++) {
-                if (OLED_F8x16[ch - ' '][i + 8] & (1 << j)) {
-                    OLED_DrawPoint(x + i, y + 8 + j);
-                }
+    }
+    /* 下半部分 */
+    for (i = 0; i < 8; i++) {
+        for (j = 0; j < 8; j++) {
+            if (OLED_F8x16[ch - ' '][i + 8] & (1 << j)) {
+                OLED_DrawPoint(x + i, y + 8 + j);
             }
         }
     }
@@ -413,7 +394,7 @@ void OLED_ShowChar(u8 x, u8 y, char ch, u8 size)
  * @param x    字符串左上角 X 坐标
  * @param y    字符串左上角 Y 坐标
  * @param str  要显示的字符串（GB2312 编码）
- * @param size ASCII 字体：OLED_6X8 或 OLED_8X16
+ * @param size ASCII 字体：OLED_8X16
  */
 void OLED_ShowString(u8 x, u8 y, char *str, u8 size)
 {
@@ -444,7 +425,7 @@ void OLED_ShowString(u8 x, u8 y, char *str, u8 size)
         } else {
             OLED_ShowChar(x, y, *str, size);
             str++;
-            x += (size == OLED_6X8) ? 6 : 8;
+            x += 8;
         }
     }
 }
@@ -458,7 +439,7 @@ void OLED_ShowString(u8 x, u8 y, char *str, u8 size)
  * @param y    起始 Y 坐标
  * @param num  要显示的数字
  * @param len  数字位数
- * @param size 字体：OLED_6X8 或 OLED_8X16
+ * @param size 字体：OLED_8X16
  */
 void OLED_ShowNum(u8 x, u8 y, u32 num, u8 len, u8 size)
 {
@@ -481,7 +462,7 @@ void OLED_ShowNum(u8 x, u8 y, u32 num, u8 len, u8 size)
  * @param y    起始 Y 坐标
  * @param num  要显示的有符号数字
  * @param len  数字位数（不含负号）
- * @param size 字体：OLED_6X8 或 OLED_8X16
+ * @param size 字体：OLED_8X16
  */
 void OLED_ShowSignedNum(u8 x, u8 y, int32 num, u8 len, u8 size)
 {
@@ -499,7 +480,7 @@ void OLED_ShowSignedNum(u8 x, u8 y, int32 num, u8 len, u8 size)
  * @param y    起始 Y 坐标
  * @param num  要显示的数字
  * @param len  十六进制位数
- * @param size 字体：OLED_6X8 或 OLED_8X16
+ * @param size 字体：OLED_8X16
  */
 void OLED_ShowHexNum(u8 x, u8 y, u32 num, u8 len, u8 size)
 {
@@ -523,7 +504,7 @@ void OLED_ShowHexNum(u8 x, u8 y, u32 num, u8 len, u8 size)
  * @param num      要显示的正小数
  * @param int_len  整数位数（不足补 0）
  * @param frac_len 小数位数
- * @param size     字体：OLED_6X8 或 OLED_8X16
+ * @param size     字体：OLED_8X16
  */
 void OLED_ShowFloatNum(u8 x, u8 y, double num, u8 int_len, u8 frac_len, u8 size)
 {
@@ -557,7 +538,7 @@ void OLED_ShowFloatNum(u8 x, u8 y, double num, u8 int_len, u8 frac_len, u8 size)
  * @param num      要显示的小数（可正可负）
  * @param int_len  整数位数（不含负号）
  * @param frac_len 小数位数
- * @param size     字体：OLED_6X8 或 OLED_8X16
+ * @param size     字体：OLED_8X16
  */
 void OLED_ShowSignedFloatNum(u8 x, u8 y, double num, u8 int_len, u8 frac_len, u8 size)
 {
@@ -579,15 +560,27 @@ void OLED_ShowSignedFloatNum(u8 x, u8 y, double num, u8 int_len, u8 frac_len, u8
  * @param h   位图高度（像素）
  * @param img 位图数据指针
  */
-void OLED_ShowImage(u8 x, u8 y, u8 w, u8 h, u8 *img)
+static void OLED_ShowImageDir(u8 x, u8 y, u8 w, u8 h,
+                              u8 *img, u8 flip_y)
 {
-    u8 i, j;
+    u8 i, j, yy;
 
     for (j = 0; j < h; j++) {
+        yy = flip_y ? (u8)(y + h - 1 - j) : (u8)(y + j);
         for (i = 0; i < w; i++) {
             if (img[(j / 8) * w + i] & (1 << (j & 0x07))) {
-                OLED_DrawPoint(x + i, y + j);
+                OLED_DrawPoint(x + i, yy);
             }
         }
     }
+}
+
+void OLED_ShowImage(u8 x, u8 y, u8 w, u8 h, u8 *img)
+{
+    OLED_ShowImageDir(x, y, w, h, img, 0);
+}
+
+void OLED_ShowImageFlipY(u8 x, u8 y, u8 w, u8 h, u8 *img)
+{
+    OLED_ShowImageDir(x, y, w, h, img, 1);
 }

@@ -18,6 +18,8 @@ static u8 s_cloud_result;
 static float s_last_position;
 static u8 s_last_position_valid;
 
+#if APP_LOG_ENABLE
+
 /**
  * @brief 编码器状态枚举转中文名（日志用）
  */
@@ -58,6 +60,8 @@ static const char *SM_EventName(u8 e)
     }
 }
 
+#endif
+
 /* ── 转换表 ── */
 const TransItem_t code g_trans_table[] = {
     /* ──── Work 态 ──── */
@@ -77,7 +81,6 @@ const TransItem_t code g_trans_table[] = {
     {STATE_RUNNING, EVENT_DOWN,         Running_StartClose},
     {STATE_RUNNING, EVENT_UP_PRESS,     Running_StartOpen},
     {STATE_RUNNING, EVENT_DOWN_PRESS,   Running_StartClose},
-    {STATE_RUNNING, EVENT_CAMERA_OBSTACLE,  Running_OnCameraObstacle},
     {STATE_RUNNING, EVENT_CLOUD_STOP,    Running_OnCloudStop},
 
     /* ──── Setup 态 ──── */

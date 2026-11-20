@@ -195,7 +195,7 @@ static void Setup_DrawList(void)
     g_hl_active = 0;
     OLED_ReverseArea(0, g_hl_y, 128, SETUP_ROW_H);   /* 反色 = 选中 */
     OLED_DrawRect(SETUP_BAR_X, g_hl_y, SETUP_BAR_W, SETUP_ROW_H, OLED_FILLED);  /* 右侧滑块 */
-    OLED_UpdateArea(0, 0, 128, 64);   /* full refresh, include title row */
+    OLED_Update();   /* full refresh, include title row */
 }
 
 /* 进入 Setup */
@@ -248,7 +248,7 @@ static void Setup_DrawLang(void)
         OLED_ShowString(0, 16, (char *)"按确认键切换中文", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"OK to switch CN", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -267,7 +267,7 @@ static void Setup_DrawReset(void)
         OLED_ShowString(0, 16, (char *)"Factory reset?", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Hold OK / Back", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -575,7 +575,7 @@ static void Height_Draw(void)
     OLED_ShowString(0, 0, (char *)(g_lang_cn ? "门高:" : "DoorH:"), OLED_8X16);
     OLED_ShowNum(44, 24, g_height_val, 3, OLED_8X16);
     OLED_ShowString(68, 24, "cm", OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /* 门高步进：上键 +1，下键 -1 */
@@ -687,7 +687,7 @@ static void Setup_SubTick(void)
 
         OLED_ClearArea(x0, FRAME_Y, w, FRAME_SIZE);
         OLED_ShowImage(ARROW_UP_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
-        OLED_ShowImage(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowDnIcon);
+        OLED_ShowImageFlipY(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
         OLED_DrawRect(g_frame_x, FRAME_Y, FRAME_SIZE, FRAME_SIZE, OLED_UNFILLED);
         OLED_UpdateArea(x0, FRAME_Y, w, FRAME_SIZE);
     }
@@ -799,13 +799,13 @@ static void Setup_DrawTurn(void)
         OLED_ShowString(40, 32, (char *)"Up:FWD", OLED_8X16);
         OLED_ShowString(40, 48, (char *)"Dn:REV", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 static void Setup_DrawArrows(void)
 {
     OLED_ShowImage(ARROW_UP_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
-    OLED_ShowImage(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowDnIcon);
+    OLED_ShowImageFlipY(ARROW_DN_X, ARROW_Y, 16, 16, SetupArrowUpIcon);
     OLED_DrawRect(g_frame_x, FRAME_Y, FRAME_SIZE, FRAME_SIZE, OLED_UNFILLED);
 }
 
@@ -823,7 +823,7 @@ static void Setup_DrawJog(void)
         OLED_ShowFloatNum(72, 0, 0.0f, 3, 1, OLED_8X16);
     }
     Setup_DrawArrows();
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
     g_edit_angle_shown = 0xFFFF;
     g_angle_read_tick = (u16)(SysTick_GetTick() - SETUP_JOG_READ_MS);
 }
@@ -847,7 +847,7 @@ static void Setup_DrawLimitSet(void)
     }
 
     Setup_DrawArrows();
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 static void Setup_RecordLimit(u8 up)
@@ -1043,7 +1043,7 @@ AppState_t Setup_OnConfirm(void)
             g_setup_mode = SETUP_MODE_EDIT;
             Setup_WheelInit(item->edit);        /* 选表 + 从参数读当前值定位档位 */
             OLED_Clear();                        /* 清显存 */
-            OLED_UpdateArea(0, 0, 128, 64);      /* 全屏推送，屏幕立即清空 */
+            OLED_Update();      /* 全屏推送，屏幕立即清空 */
             Speed_Draw();                       /* 静态画面（当前行反色） */
         }
         else if (item->edit == SETUP_EDIT_HEIGHT)
@@ -1092,7 +1092,7 @@ static void Setup_DrawExitPrompt(void)
         OLED_ShowString(0, 32, (char *)"Hold OK to save", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Back: discard", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -1278,6 +1278,6 @@ AppState_t Setup_OnSaveLong(void)
     g_save_tick = 0;
     OLED_Clear();
     OLED_ShowString(48, 24, (char *)(g_lang_cn ? "保存" : "Save"), OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
     return STATE_SETUP;
 }

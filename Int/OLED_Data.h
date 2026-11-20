@@ -17,7 +17,6 @@ typedef struct {
 
 /* ---- ASCII 字模 ---- */
 extern u8 code OLED_F8x16[][16];
-extern u8 code OLED_F6x8[][6];
 
 /* ---- 中文字模表（以空 Index 结尾） ---- */
 extern ChineseCell_t code OLED_CF16x16[];
@@ -27,10 +26,8 @@ extern u8 code RollerDoorIcon[];
 extern u8 code RunIcon[];
 extern u8 code StopIcon[];
 extern u8 code ArrowUpIcon[];
-extern u8 code ArrowDownIcon[];
 extern u8 code RemoteIcon[];
 extern u8 code SetupArrowUpIcon[];
-extern u8 code SetupArrowDnIcon[];
 extern u8 code WarningIcon[];
 extern u8 code EmergencyStopIcon[];
 extern u8 code logoData[];

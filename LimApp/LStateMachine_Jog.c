@@ -83,7 +83,7 @@ static void LJog_DrawStatus(void)
 static void LJog_DrawArrows(void)
 {
     OLED_ShowImage(LJOG_ARROW_UP_X, LJOG_ARROW_Y, 16, 16, SetupArrowUpIcon);
-    OLED_ShowImage(LJOG_ARROW_DN_X, LJOG_ARROW_Y, 16, 16, SetupArrowDnIcon);
+    OLED_ShowImageFlipY(LJOG_ARROW_DN_X, LJOG_ARROW_Y, 16, 16, SetupArrowUpIcon);
     OLED_DrawRect(s_frame_x, LJOG_FRAME_Y, LJOG_FRAME_SIZE,
                   LJOG_FRAME_SIZE, OLED_UNFILLED);
 }
@@ -101,7 +101,7 @@ static void LJog_DrawAll(void)
     s_frame_active = 0;
     s_frame_old_x = s_frame_x;
     LJog_DrawArrows();
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -169,7 +169,7 @@ static void LJog_FrameTick(void)
 
     OLED_ClearArea(x0, LJOG_FRAME_Y, w, LJOG_FRAME_SIZE);
     OLED_ShowImage(LJOG_ARROW_UP_X, LJOG_ARROW_Y, 16, 16, SetupArrowUpIcon);
-    OLED_ShowImage(LJOG_ARROW_DN_X, LJOG_ARROW_Y, 16, 16, SetupArrowDnIcon);
+    OLED_ShowImageFlipY(LJOG_ARROW_DN_X, LJOG_ARROW_Y, 16, 16, SetupArrowUpIcon);
     OLED_DrawRect(s_frame_x, LJOG_FRAME_Y, LJOG_FRAME_SIZE,
                   LJOG_FRAME_SIZE, OLED_UNFILLED);
     OLED_UpdateArea(x0, LJOG_FRAME_Y, w, LJOG_FRAME_SIZE);

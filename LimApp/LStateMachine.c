@@ -15,7 +15,8 @@ static LSM_State_t g_state = LSM_STATE_WORK;
 static u16 g_limit_out_tick;
 static u8  g_limit_out_pending;
 static u8  s_cloud_result;
-static u8  s_position_inited;
+
+#if APP_LOG_ENABLE
 
 /**
  * @brief 限位状态枚举转中文名（日志用）
@@ -28,7 +29,7 @@ static const char *LSM_StateName(u8 s)
     case LSM_STATE_SETUP:   return "设置";
     case LSM_STATE_LEARN:   return "遥控配对";
     case LSM_STATE_RUNNING: return "运行中";
-    case LSM_STATE_MEMORY:  return "缓行记忆";
+    case LSM_STATE_MEMORY:  return "行程标定";
     case LSM_STATE_JOG:     return "电机点动";
     default:                return "未知状态";
     }
@@ -56,6 +57,8 @@ static const char *LSM_EventName(u8 e)
     default:                    return "其它事件";
     }
 }
+
+#endif
 
 const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_WORK,  EVENT_UP,          LWork_OnUp},
@@ -129,11 +132,6 @@ void LSM_Init(void)
     g_limit_out_tick = SysTick_GetTick();
     g_limit_out_pending = 0;
     s_cloud_result = CLOUD_RESULT_NONE;
-    if (!s_position_inited)
-    {
-        LRunning_PositionReset();
-        s_position_inited = 1;
-    }
     g_lsm_entry[g_state]();
 }
 

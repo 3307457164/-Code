@@ -16,6 +16,7 @@
 #include "Camera.h"
 #include "ModeSelect.h"
 #include "LStateMachine.h"
+#include "LStateMachine_Running.h"
 #include "Logic.h"
 #include "Cloud.h"
 #include "FS_DTU.h"
@@ -66,6 +67,7 @@ void main()
     //Camera_Init(CameraObstacle);
 		OLED_BootAnimation();
     FS_DTU_Init();
+    LRunning_PositionReset();
     EA = 1;
     ModeSelect_Start();
     Logic_Init();            

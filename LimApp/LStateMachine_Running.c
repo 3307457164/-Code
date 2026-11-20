@@ -367,13 +367,13 @@ static void LRunning_Draw(void)
     if (g_run_mode == LSM_RUN_OPEN)
         OLED_ShowImage(48, 16, 32, 32, ArrowUpIcon);
     else
-        OLED_ShowImage(48, 16, 32, 32, ArrowDownIcon);
+        OLED_ShowImageFlipY(48, 16, 32, 32, ArrowUpIcon);
 
     OLED_ShowString(0, 48, (char *)(g_lang_cn ? "ËÙ¶È:" : "Speed:"), OLED_8X16);
     OLED_ShowNum(64, 48, g_disp_spd, 3, OLED_8X16);
     OLED_ShowString(88, 48, (char *)"Hz", OLED_8X16);
 
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -389,7 +389,7 @@ static void LRunning_DrawStop(void)
     OLED_ShowNum(64, 48, 0, 3, OLED_8X16);
     OLED_ShowString(88, 48, (char *)"Hz", OLED_8X16);
 
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -407,6 +407,11 @@ void LRunning_Entry(void)
 static LSM_State_t LRunning_Command(u8 dir)
 {
     u8 speed = g_limit_run_spd;
+    u8 limits[2];
+
+    LimitOutput_GetState(&limits[0], &limits[1]);
+    if (limits[dir >> 1])
+        return LSM_STATE_WORK;
 
     LRunning_PositionStop();
     g_rev_pend = 0;
@@ -459,9 +464,6 @@ static LSM_State_t LRunning_RequestDir(u8 dir)
     g_rev_pend = 1;
     g_rev_dir = dir;
     g_rev_tick = SysTick_GetTick();
-    g_run_last_tick = g_rev_tick;
-    g_run_elapsed_ms = 0;
-    g_disp_spd = 0;
     return LSM_STATE_RUNNING;
 }
 

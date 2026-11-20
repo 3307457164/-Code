@@ -22,12 +22,10 @@ static u8 g_run_mode = RUN_MODE_OPEN;
 
 /* ---- 到位判定参数 ---- */
 #define RUN_POS_TOL_DEG     0.5f    /* 误差阈值，实际启停可放宽到 1.0 */
-#define RUN_POS_HOLD_CNT    3       /* 连续几次在阈值内才认为到位 */
 #define RUN_POS_TIMEOUT_MS  60000   /* 兜底超时：60 秒 */
 
 static u8    g_pos_run_act;      /* 1=正在等待到位 */
 static float g_pos_target;       /* 目标角度 */
-static u8    g_pos_arrive_cnt;   /* 连续到位计数 */
 static u16   g_pos_run_tick;     /* 启动时刻 */
 
 static float g_last_pos;      /* 上一拍位置 */
@@ -110,7 +108,6 @@ void Running_Reset(void)
     g_run_mode = RUN_MODE_OPEN;
     g_pos_run_act = 0;
     g_pos_target = 0.0f;
-    g_pos_arrive_cnt = 0;
     g_pos_run_tick = 0;
     g_last_pos = -1.0f;
     g_pos_stable_cnt = 0;
@@ -168,7 +165,6 @@ AppState_t Running_StartOpen(void)
 
     g_pos_target     = g_lim_up;
     g_pos_run_act    = 1;
-    g_pos_arrive_cnt = 0;
     g_last_pos       = -1.0f;
     g_pos_stable_cnt = 0;
     g_pos_run_tick   = SysTick_GetTick();
@@ -247,7 +243,6 @@ AppState_t Running_StartClose(void)
 
     g_pos_target     = g_lim_dn;
     g_pos_run_act    = 1;
-    g_pos_arrive_cnt = 0;
     g_last_pos       = -1.0f;
     g_pos_stable_cnt = 0;
     g_pos_run_tick   = SysTick_GetTick();
@@ -310,7 +305,7 @@ void Running_Entry(void)
     {
         OLED_ShowImage(0, 0, 16, 16, RunIcon);          /* 左上：两根竖条（运行中） */
         OLED_ShowString(96, 0, (char *)(g_lang_cn ? "运行" : "Run"), OLED_8X16);  /* 右上：运行 */
-        OLED_ShowImage(48, 16, 32, 32, ArrowDownIcon);  /* 中间：大下箭头 */
+        OLED_ShowImageFlipY(48, 16, 32, 32, ArrowUpIcon);  /* 中间：大下箭头 */
     }
     else /* RUN_MODE_STOP */
     {
@@ -322,7 +317,7 @@ void Running_Entry(void)
     Running_DrawBottom();
 		OLED_ShowFloatNum(32, 48, 0.0f, 3, 1, OLED_8X16);   /* 初始角度，后面由异步读刷新 */
     OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);     /* 当前设置速度 */
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /* 返回键：第一次按 -> 切到停止界面（停留在 Running，不切回主界面）；
@@ -364,14 +359,6 @@ AppState_t Running_OnComplete(void)
     g_rev_pend    = 0;
     if (g_run_mode == RUN_MODE_STOP)
         return STATE_RUNNING;
-    return STATE_WORK;
-}
-
-AppState_t Running_OnCameraObstacle(void)
-{
-    g_pos_run_act = 0;
-    g_rev_pend    = 0;
-    Motor_Stop();
     return STATE_WORK;
 }
 

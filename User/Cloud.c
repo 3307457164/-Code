@@ -4,9 +4,9 @@
  *
  * 当前业务流程：
  *   1. 从 FS_DTU 获取完整 ASCII 命令；
- *   2. 检查命令权限并投递云端专用事件；
- *   3. 等待状态机返回真实执行结果；
- *   4. 回复 ACK，并按需上报状态。
+ *   2. 处理运行控制、状态查询、遥测查询和参数读写；
+ *   3. 运行控制等待状态机返回结果，其他查询直接生成响应；
+ *   4. 回复 ACK，并按需延迟上报状态、TELEM 或 CFG。
  */
 
 #include "Cloud.h"
@@ -21,6 +21,7 @@
 #define CLOUD_PENDING_TIMEOUT_MS    500u
 #define CLOUD_STATUS_AFTER_ACK_MS   1000u
 #define CLOUD_TELEM_TIMEOUT_MS      1200u
+#define CLOUD_ARG_MAX               40
 
 static u8  s_pending;
 static u16 s_pending_seq;
@@ -37,6 +38,9 @@ static u8  s_telem_valid;
 static u16 s_telem_ack_tick;
 static u16 s_telem_tick;
 static Motor_Telemetry_t s_telem_data;
+
+static u8  s_cfg_pending;
+static u16 s_cfg_tick;
 
 /**
  * @brief  把命令字符串转换为云端专用事件。
@@ -119,6 +123,9 @@ static const char *Cloud_StatusName(const Logic_StatusSnapshot_t *st)
     return "UNKNOWN";
 }
 
+static u8 Cloud_AppendFloatField(char *out, u8 *pos, const char *name,
+                                 float value, u8 frac_digits);
+
 /**
  * @brief  生成状态帧的位置参数。
  *
@@ -131,10 +138,7 @@ static const char *Cloud_StatusName(const Logic_StatusSnapshot_t *st)
 static void Cloud_BuildPositionArg(char *out, u8 max_len,
                                    const Logic_StatusSnapshot_t *st)
 {
-    u16 whole;
-    u8 frac;
-    u8 n;
-    char rev[4];
+    u8 pos = 0;
 
     if (max_len < 10)
     {
@@ -148,39 +152,20 @@ static void Cloud_BuildPositionArg(char *out, u8 max_len,
         return;
     }
 
-    whole = (u16)st->position;
-    frac = (u8)((st->position - (float)whole) * 10.0f + 0.5f);
-    if (frac >= 10)
+    if (!Cloud_AppendFloatField(out, &pos, "POS", st->position, 1))
     {
-        whole++;
-        frac = 0;
+        out[0] = 0;
+        return;
     }
-
-    n = 0;
-    do
-    {
-        rev[n++] = (char)('0' + (whole % 10));
-        whole /= 10;
-    } while (whole != 0 && n < sizeof(rev));
-
-    out[0] = 'P';
-    out[1] = 'O';
-    out[2] = 'S';
-    out[3] = '=';
-    whole = 4;
-    while (n != 0)
-        out[whole++] = rev[--n];
-    out[whole++] = '.';
-    out[whole++] = (char)('0' + frac);
-    out[whole] = 0;
+    out[pos] = 0;
 }
 
 /**
- * @brief 向遥测参数字符串追加一个字符
+ * @brief 向 ASCII 参数字符串追加一个字符
  */
 static u8 Cloud_AppendChar(char *out, u8 *pos, char ch)
 {
-    if (*pos >= 23)
+    if (*pos >= (CLOUD_ARG_MAX - 1))
         return 0;
 
     out[(*pos)++] = ch;
@@ -188,7 +173,7 @@ static u8 Cloud_AppendChar(char *out, u8 *pos, char ch)
 }
 
 /**
- * @brief 向遥测参数字符串追加无符号整数
+ * @brief 向 ASCII 参数字符串追加无符号整数
  */
 static u8 Cloud_AppendUInt(char *out, u8 *pos, u16 value)
 {
@@ -207,6 +192,122 @@ static u8 Cloud_AppendUInt(char *out, u8 *pos, u16 value)
             return 0;
     }
     return 1;
+}
+
+/**
+ * @brief 按键值读写当前模式的一项配置
+ * @param key 0=UD 1=DD 2=US 3=DS 4=RS
+ * @param value 写入值，读取时忽略
+ * @param write 1=写入 0=读取
+ */
+static u16 Cloud_ConfigAccess(u8 key, u16 value, u8 write)
+{
+    if (g_control_mode == CONTROL_ENCODER)
+    {
+        switch (key)
+        {
+        case 0: if (write) g_slow_up_dist = (u8)value; return g_slow_up_dist;
+        case 1: if (write) g_slow_dn_dist = (u8)value; return g_slow_dn_dist;
+        case 2: if (write) g_slow_up_spd = (u8)value; return g_slow_up_spd;
+        case 3: if (write) g_slow_dn_spd = (u8)value; return g_slow_dn_spd;
+        case 4: if (write) g_run_spd = (u8)value; return g_run_spd;
+        default: return 0;
+        }
+    }
+
+    switch (key)
+    {
+    case 0: if (write) g_limit_slow_up_cm = value; return g_limit_slow_up_cm;
+    case 1: if (write) g_limit_slow_dn_cm = value; return g_limit_slow_dn_cm;
+    case 2: if (write) g_limit_slow_up_spd = (u8)value; return g_limit_slow_up_spd;
+    case 3: if (write) g_limit_slow_dn_spd = (u8)value; return g_limit_slow_dn_spd;
+    case 4: if (write) g_limit_run_spd = (u8)value; return g_limit_run_spd;
+    default: return 0;
+    }
+}
+
+/**
+ * @brief 把两位配置键转换为内部编号
+ */
+static u8 Cloud_CfgKey2(char a, char b)
+{
+    if (a == 'U' && b == 'D') return 0;
+    if (a == 'D' && b == 'D') return 1;
+    if (a == 'U' && b == 'S') return 2;
+    if (a == 'D' && b == 'S') return 3;
+    if (a == 'R' && b == 'S') return 4;
+    return 0xFF;
+}
+
+/**
+ * @brief 校验缓行距离是否为菜单允许档位
+ */
+static u8 Cloud_DistanceValid(u16 value)
+{
+    if (value == 20)
+        return 1;
+    if (value >= 25 && value <= 50 && (value % 5) == 0)
+        return 1;
+    if (value >= 60 && value <= 100 && (value % 10) == 0)
+        return 1;
+    return 0;
+}
+
+/**
+ * @brief 校验速度是否为 20~100、步进 10 的档位
+ */
+static u8 Cloud_SpeedValid(u16 value)
+{
+    return (value >= 20 && value <= 100 && (value % 10) == 0) ? 1 : 0;
+}
+
+/**
+ * @brief 解析 SET_CFG 的“两位键=整数”参数
+ */
+static u8 Cloud_ParseSetCfg(const char *arg, u8 *key, u16 *value)
+{
+    u16 v = 0;
+    u8 n = 0;
+
+    if (arg == 0 || arg[0] == 0 || arg[1] == 0 || arg[2] != '=')
+        return 0;
+    *key = Cloud_CfgKey2(arg[0], arg[1]);
+    if (*key == 0xFF)
+        return 0;
+
+    arg += 3;
+    while (*arg >= '0' && *arg <= '9' && n < 3)
+    {
+        v = (u16)(v * 10u + (u16)(*arg - '0'));
+        n++;
+        arg++;
+    }
+
+    if (*arg != 0 || n == 0 || value == 0)
+        return 0;
+
+    *value = v;
+    return 1;
+}
+
+/**
+ * @brief 构造五项配置响应，例如 UD=30;DD=30;US=30;DS=30;RS=60
+ */
+static void Cloud_BuildCfgArg(char *out)
+{
+    u8 pos = 0;
+    u8 key;
+
+    for (key = 0; key < 5; key++)
+    {
+        out[pos++] = (key < 4) ? ((key & 1) ? 'D' : 'U') : 'R';
+        out[pos++] = (key < 2) ? 'D' : 'S';
+        out[pos++] = '=';
+        (void)Cloud_AppendUInt(out, &pos, Cloud_ConfigAccess(key, 0, 0));
+        if (key < 4)
+            out[pos++] = ';';
+    }
+    out[pos] = 0;
 }
 
 /**
@@ -346,6 +447,63 @@ static void Cloud_ServiceTelemetry(void)
 }
 
 /**
+ * @brief 校验并保存一项云端配置
+ */
+static u8 Cloud_SetConfig(const char *arg)
+{
+    u8 key;
+    u16 value;
+    u16 height;
+
+    if (!Cloud_ParseSetCfg(arg, &key, &value))
+        return 0;
+
+    if (key < 2)
+    {
+        height = (g_control_mode == CONTROL_ENCODER) ?
+                 g_door_height_cm : g_limit_door_height_cm;
+        if (!Cloud_DistanceValid(value) || value > height)
+            return 0;
+    }
+    else if (!Cloud_SpeedValid(value))
+        return 0;
+
+    (void)Cloud_ConfigAccess(key, value, 1);
+    Param_Save();
+    return 1;
+}
+
+/**
+ * @brief 受理 GET_CFG，延迟上报当前配置
+ */
+static void Cloud_StartConfigQuery(u16 seq)
+{
+    s_cfg_pending = 1;
+    s_cfg_tick = SysTick_GetTick();
+    (void)FS_DTU_SendAck(seq, "OK");
+}
+
+/**
+ * @brief 推进 GET_CFG 的延迟响应
+ */
+static void Cloud_ServiceConfigQuery(void)
+{
+    char arg[CLOUD_ARG_MAX];
+
+    if (!s_cfg_pending)
+        return;
+    if ((u16)(SysTick_GetTick() - s_cfg_tick) < CLOUD_STATUS_AFTER_ACK_MS)
+        return;
+
+    Cloud_BuildCfgArg(arg);
+    (void)FS_DTU_SendStatus("CFG", arg);
+    s_status_req = 1;
+    s_status_req_force = 0;
+    s_status_req_tick = SysTick_GetTick();
+    s_cfg_pending = 0;
+}
+
+/**
  * @brief  立即读取并发送当前状态。
  */
 static void Cloud_SendStatus(void)
@@ -400,7 +558,7 @@ static void Cloud_RequestStatus(u8 force)
 /**
  * @brief  处理延迟状态请求。
  *
- * @note   与 ACK 间隔一定时间，避免模块把连续两帧合并或丢弃。
+ * @note   与 ACK 或上一帧间隔一定时间，避免模块合并连续帧。
  */
 static void Cloud_ServiceStatusRequest(void)
 {
@@ -464,15 +622,47 @@ static void Cloud_HandleCommands(void)
 
     while (FS_DTU_GetCommand(&cmd))
     {
-        if (strcmp(cmd.arg, "0") != 0)
+        if (s_telem_pending || s_cfg_pending)
         {
-            (void)FS_DTU_SendAck(cmd.seq, "REJECT");
+            (void)FS_DTU_SendAck(cmd.seq, "BUSY");
             continue;
         }
 
-        if (s_telem_pending)
+        if (strcmp(cmd.cmd, "GET_CFG") == 0)
         {
-            (void)FS_DTU_SendAck(cmd.seq, "BUSY");
+            if (strcmp(cmd.arg, "0") != 0)
+            {
+                (void)FS_DTU_SendAck(cmd.seq, "REJECT");
+                continue;
+            }
+            if (s_pending || s_status_req)
+            {
+                (void)FS_DTU_SendAck(cmd.seq, "BUSY");
+                continue;
+            }
+            Cloud_StartConfigQuery(cmd.seq);
+            continue;
+        }
+
+        if (strcmp(cmd.cmd, "SET_CFG") == 0)
+        {
+            if (s_pending || s_status_req)
+            {
+                (void)FS_DTU_SendAck(cmd.seq, "BUSY");
+                continue;
+            }
+            if (!Logic_IsWork() || !Cloud_SetConfig(cmd.arg))
+            {
+                (void)FS_DTU_SendAck(cmd.seq, "REJECT");
+                continue;
+            }
+            (void)FS_DTU_SendAck(cmd.seq, "OK");
+            continue;
+        }
+
+        if (strcmp(cmd.arg, "0") != 0)
+        {
+            (void)FS_DTU_SendAck(cmd.seq, "REJECT");
             continue;
         }
 
@@ -538,6 +728,8 @@ void Cloud_Init(void)
     s_telem_valid = 0;
     s_telem_ack_tick = 0;
     s_telem_tick = 0;
+    s_cfg_pending = 0;
+    s_cfg_tick = 0;
     Logic_GetStatusSnapshot(&st);
     (void)strcpy(s_last_status, Cloud_StatusName(&st));
     (void)Logic_TakeCloudResult();
@@ -551,7 +743,8 @@ void Cloud_Task(void)
     Cloud_ServiceTelemetry();
     Cloud_HandlePending();
     Cloud_HandleCommands();
+    Cloud_ServiceConfigQuery();
     Cloud_ServiceStatusRequest();
-    if (!s_pending && !s_status_req && !s_telem_pending)
+    if (!s_pending && !s_status_req && !s_telem_pending && !s_cfg_pending)
         Cloud_ReportStatus(0);
 }

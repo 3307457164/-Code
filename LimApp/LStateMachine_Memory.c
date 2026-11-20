@@ -39,7 +39,7 @@ static void LMemory_DrawPrompt(void)
         OLED_ShowString(0, 16, (char *)"Up: Cal Open", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Dn: Cal Close", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -58,7 +58,7 @@ static void LMemory_DrawRunning(void)
         OLED_ShowString(0, 16, (char *)(g_mem_dir == LSM_RUN_OPEN ? "Cal UP..." : "Cal DN..."), OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Stop at limit", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -77,7 +77,7 @@ static void LMemory_DrawPaused(void)
         OLED_ShowString(0, 16, (char *)"Paused", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Same key resume", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -101,7 +101,7 @@ static void LMemory_DrawDone(u8 ok)
         OLED_ShowString(24, 16, (char *)"Cal Invalid", OLED_8X16);
         OLED_ShowString(36, 48, (char *)"Try again", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -114,7 +114,7 @@ static void LMemory_DrawTimeout(void)
         OLED_ShowString(0, 16, (char *)"‘À––≥¨ ±", OLED_8X16);
     else
         OLED_ShowString(0, 16, (char *)"Timeout", OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -167,7 +167,7 @@ static void LMemory_DrawAtLimit(void)
                                  "Up limit set" : "Dn limit set"),
                         OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 static void LMemory_Start(u8 dir)

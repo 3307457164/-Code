@@ -19,7 +19,7 @@ static u8 ModeSelect_Language(void)
     OLED_ShowString(0, 16, (char *)"1.中文", OLED_8X16);
     OLED_ShowString(0, 32, (char *)"2.English", OLED_8X16);
     OLED_ShowString(0, 48, (char *)"上键:1 下键:2", OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 
     while (1)
     {
@@ -60,7 +60,7 @@ static u8 ModeSelect_Control(void)
         OLED_ShowString(0, 48, (char *)"Up:1 Dn:2", OLED_8X16);
     }
 
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 
     while (1)
     {
@@ -100,7 +100,7 @@ static u8 ModeSelect_Direction(void)
         OLED_ShowString(0, 32, (char *)"2.REV", OLED_8X16);
         OLED_ShowString(0, 48, (char *)"Up:1 Dn:2", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 
     while (1)
     {

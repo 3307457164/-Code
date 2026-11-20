@@ -9,7 +9,7 @@
  * 当前使用的帧类型：
  *   C：云端下发命令
  *   A：设备回复 ACK
- *   S：设备主动上报状态
+ *   S：设备上报状态、遥测或配置查询结果
  *
  * 帧格式：
  *   $C,<序号>,<命令>,<参数>,<CRC8>\r\n
@@ -87,10 +87,10 @@ u8 FS_DTU_GetCommand(FS_DTU_Command_t *cmd);
 u8 FS_DTU_SendAck(u16 seq, const char *result);
 
 /**
- * @brief  向云端上报状态
+ * @brief  向云端上报状态、遥测或配置响应
  *
- * @param  status 状态名称，例如 "DOOR=OPEN"
- * @param  arg    附加参数，例如 "POS=100"
+ * @param  status 状态名称，例如 "OPENING"、"TELEM"、"CFG"
+ * @param  arg    附加参数，例如 "POS=100"、"V=310.2;I=2.3;P=700"
  *
  * @return FS_DTU_OK 表示已写入 UART4，FS_DTU_FAIL 表示发送失败
  */

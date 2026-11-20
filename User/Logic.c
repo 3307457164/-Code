@@ -17,14 +17,10 @@ static u16 g_anim_tick;
 static u16 g_statemachine_tick;
 
 /**
- * @brief App 初始化函数指针类型
+ * @brief App 初始化和运行函数指针类型
  */
 typedef void (*AppInit)(void);
 typedef void (*AppRun)(void);
-
-/**
- * @brief App 运行函数指针类型
- */
 
 static void Logic_ClearEventQueue(void)
 {
@@ -51,7 +47,7 @@ static void Logic_EmergencyDraw(u8 released)
                         OLED_8X16);
     }
 
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 static void Logic_EmergencyEnter(void)
@@ -194,7 +190,6 @@ const AppRun code g_app_run[] = {
 
 /**
  * @brief 根据当前控制模式初始化对应 App
-
  */
 void Logic_Init(void)
 {

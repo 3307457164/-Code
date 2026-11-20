@@ -26,7 +26,6 @@ static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* "RC" */
 #define LEARN_ITEM_SIZE    2
 #define LEARN_ROW_H        16               /* 8x16 行高 */
 #define LEARN_LIST_Y       16               /* 列表起始 Y（标题占 16px） */
-#define LEARN_HL_STEP      4                /* 每帧滑 4px，一行 4 帧滑完（8ms/帧） */
 
 /* ---- 子模式 ---- */
 #define LEARN_SUB_MENU     0    /* 开始配对 / 配对列表 */
@@ -49,14 +48,11 @@ static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* "RC" */
 #define LEARN_MSG_TICK         125   /* 提示停留约 1s（8ms x 125） */
 #define LEARN_TIMEOUT_TICK     3750  /* 学习等待 30s（8ms x 3750） */
 #define LEARN_HOLD_TIME_TICK    340   /* 长按确认时长约 2.7s（8ms x 340），界面提示按 3 秒 */
-#define LEARN_HOLD_MAX_GAP      31    /* 密集帧判定：间隔 <= 250ms（8ms x 31），大于按住重复帧间隔 */
-#define LEARN_HOLD_MIN_FRAMES   12    /* 长按期间至少 12 帧同值才算有效 */
+#define LEARN_HOLD_MAX_GAP      75    /* 同码帧最大间隔 600ms（8ms x 75），兼容发送较慢的遥控器 */
+#define LEARN_HOLD_MIN_FRAMES   4     /* 长按期间至少收到 4 帧同值码才算有效 */
 
-/* ---- 菜单动画状态 ---- */
+/* ---- 菜单状态 ---- */
 static u8 g_learn_index = 0;   /* 当前选中项 */
-static u8 g_hl_y        = LEARN_LIST_Y;     /* 高亮条当前 Y */
-static u8 g_hl_target   = LEARN_LIST_Y;     /* 高亮条目标 Y */
-static u8 g_hl_active   = 0;                /* 动画进行中 */
 
 /* ---- 流程状态 ---- */
 static u8  g_learn_sub;        /* 子模式 */
@@ -114,10 +110,9 @@ static void Learn_DrawList(void)
     OLED_ShowString(16, 16, (char *)(g_lang_cn ? "开始配对" : "StartPair"), OLED_8X16);
     OLED_ShowString(16, 32, (char *)(g_lang_cn ? "配对列表" : "PairList"), OLED_8X16);
 
-    g_hl_y      = (u8)(LEARN_LIST_Y + g_learn_index * LEARN_ROW_H);
-    g_hl_target = g_hl_y;
-    OLED_ReverseArea(0, g_hl_y, 128, LEARN_ROW_H);   /* 反色 = 选中 */
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_ReverseArea(0, (u8)(LEARN_LIST_Y + g_learn_index * LEARN_ROW_H),
+                     128, LEARN_ROW_H);              /* 反色 = 选中 */
+    OLED_Update();
 }
 
 /**
@@ -128,7 +123,7 @@ static void Learn_DrawPairPrompt(void)
     OLED_Clear();
     OLED_ShowString(16, 8,  (char *)(g_lang_cn ? "遥控配对" : "Pair"), OLED_8X16);
     OLED_ShowString(16, 32, Learn_PairKeyText(), OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -162,7 +157,7 @@ static void Learn_DrawListDevices(void)
         OLED_ReverseArea((u8)(8 + (g_list_index % 2) * 64),
                          (u8)(16 + (g_list_index / 2) * 16), 40, 16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -179,7 +174,7 @@ static void Learn_ShowMsg(u8 id, u8 ret_pair)
 
     OLED_Clear();
     OLED_ShowString(16, 24, Learn_MsgText(), OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -244,62 +239,20 @@ static void Learn_SaveCurrentKey(u32 code24)
 void Learn_Init(void)
 {
     g_learn_index = 0;
-    g_hl_y        = LEARN_LIST_Y;
-    g_hl_target   = LEARN_LIST_Y;
-    g_hl_active   = 0;
     g_learn_sub   = LEARN_SUB_MENU;
     g_list_index  = 0;
     Wl531_SetLearnMode(0);   /* 防上次残留学习模式 */
     Key_ClearAll();
     Learn_DrawList();
-    /* 临时加到 Learn_Init() 里，串口看实际值 */
 }
 
 /**
- * @brief 移动菜单选中项：启动滑动动画
- * @param idx 目标项索引
- */
-static void Learn_MoveTo(u8 idx)
-{
-    g_learn_index = idx;
-    g_hl_target   = (u8)(LEARN_LIST_Y + idx * LEARN_ROW_H);
-    g_hl_active   = 1;
-}
-
-/**
- * @brief 8ms 帧：菜单动画 / 配对收码与超时 / 提示停留
+ * @brief 8ms 帧：配对收码与超时 / 提示停留
  */
 void Learn_AnimTick(void)
 {
     if (SM_GetState() != STATE_LEARN && !g_learn_external)   /* 编码器或限位模式都可驱动 */
         return;
-
-    if (g_learn_sub == LEARN_SUB_MENU)
-    {
-        u8 y_old, y_new, y_top, y_bot, h;
-
-        if (!g_hl_active || g_hl_y == g_hl_target)
-        {
-            g_hl_active = 0;
-            return;
-        }
-
-        y_old = g_hl_y;
-        if (g_hl_y < g_hl_target)
-            g_hl_y = (u8)(g_hl_y + LEARN_HL_STEP);
-        else
-            g_hl_y = (u8)(g_hl_y - LEARN_HL_STEP);
-        y_new = g_hl_y;
-
-        OLED_ReverseArea(0, y_old, 128, LEARN_ROW_H);
-        OLED_ReverseArea(0, y_new, 128, LEARN_ROW_H);
-
-        y_top = (y_old < y_new) ? y_old : y_new;
-        y_bot = (y_old > y_new) ? y_old : y_new;
-        h     = (u8)(y_bot - y_top + LEARN_ROW_H);
-        OLED_UpdateArea(0, y_top, 128, h);
-        return;
-    }
 
     if (g_learn_sub == LEARN_SUB_MSG)
     {
@@ -333,8 +286,6 @@ void Learn_AnimTick(void)
         res = Wl531_GetLearnCode();   /* 学习模式原始码 */
 
         if (res.valid)
-
-        if (res.valid)
         {
             g_pair_tick = 0;                       /* 有码：重置超时 */
 
@@ -343,7 +294,7 @@ void Learn_AnimTick(void)
 
             if (g_pair_gap <= LEARN_HOLD_MAX_GAP)
             {
-                /* 密集帧（间隔 <= 250ms）：持续按住中 */
+                /* 间隔不超过 600ms：认为仍在持续按住 */
                 if (res.value == g_pair_hold_code)
                 {
                     g_pair_hold_tick += g_pair_gap;   /* 长按时长累计 */
@@ -358,7 +309,7 @@ void Learn_AnimTick(void)
             }
             else
             {
-                /* 间歇帧（间隔 > 250ms）：噪音或松手后重按 */
+                /* 间隔超过 600ms：视为松手后重新按下 */
                 if (res.value == g_pair_hold_code)
                 {
                     g_pair_hold_tick = 0;             /* 同码间歇：清零防噪音累计 */
@@ -412,8 +363,9 @@ AppState_t Learn_OnKeyUp(void)
     }
     else if (g_learn_sub == LEARN_SUB_MENU)
     {
-        u8 idx = (g_learn_index == 0) ? (u8)(LEARN_ITEM_SIZE - 1) : (u8)(g_learn_index - 1);
-        Learn_MoveTo(idx);
+        g_learn_index = (g_learn_index == 0) ?
+                        (u8)(LEARN_ITEM_SIZE - 1) : (u8)(g_learn_index - 1);
+        Learn_DrawList();
     }
     return STATE_LEARN;
 }
@@ -435,8 +387,8 @@ AppState_t Learn_OnKeyDown(void)
     }
     else if (g_learn_sub == LEARN_SUB_MENU)
     {
-        u8 idx = (u8)((g_learn_index + 1) % LEARN_ITEM_SIZE);
-        Learn_MoveTo(idx);
+        g_learn_index = (u8)((g_learn_index + 1) % LEARN_ITEM_SIZE);
+        Learn_DrawList();
     }
     return STATE_LEARN;
 }

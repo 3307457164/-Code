@@ -17,11 +17,10 @@
 /* ---- 角度不在限位内的警告显示 ---- */
 #define WORK_WARN_TICKS 625    /* 警告停留约 5s（625 x 8ms） */
 #define WORK_RANGE_TOL_DEG 1.0f   /* 启动允许超出端点 1.0°（应大于到位容差 RUN_POS_TOL_DEG 0.5°） */
+#define WORK_START_TOL_DEG 0.5f   /* 距目标限位不超过 0.5° 时禁止启动 */
 
 
 static float g_work_cur_angle; /* Work 态最近一次读到的电机角度 */
-static u8    g_work_cur_valid; /* 1=当前角度缓存有效 */
-static u16   g_work_cur_tick;  /* 最近一次成功读到角度的时刻(ms)，判断缓存是否陈旧 */
 static u8    g_work_warn_show; /* 1=正在显示角度警告 */
 static u16   g_work_warn_tick; /* 警告显示计数 */
 
@@ -44,7 +43,7 @@ static void Work_DrawMain(void)
 	OLED_ShowNum(104, 48, g_run_spd, 3, OLED_8X16);
     OLED_ShowFloatNum(56, 16, Param_AngleView(g_lim_up), 3, 1, OLED_8X16);
     OLED_ShowFloatNum(56, 32, Param_AngleView(g_lim_dn), 3, 1, OLED_8X16);
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /* ---- 判断当前角度是否在上下限位行程内（支持跨 0/360 的限位） ---- */
@@ -88,19 +87,28 @@ static u8 Work_AngleInRange(float ang)
     return 0;
 }
 
-/* ---- 是否能启动开关门：角度有效且落在限位范围内 ---- */
-static u8 Work_CanMove(void)
+/* ---- 启动前检查：0=不可启动 1=可启动 2=已在目标限位 ---- */
+static u8 Work_CanMove(float target)
 {
-    if (!g_work_cur_valid)
+    float diff;
+
+    if (!Motor_GetPosition(&g_work_cur_angle))
     {
-        if (!Motor_GetPosition(&g_work_cur_angle))
-        {
-            return 0;
-        }
-        g_work_cur_valid = 1;//读取成功置位1
-        g_work_cur_tick  = SysTick_GetTick();
+        return 0;
     }
-    return Work_AngleInRange(g_work_cur_angle);
+
+    if (!Work_AngleInRange(g_work_cur_angle))
+        return 0;
+
+    diff = g_work_cur_angle - target;
+    if (diff > 180.0f)
+        diff -= 360.0f;
+    else if (diff < -180.0f)
+        diff += 360.0f;
+    if (diff < 0.0f)
+        diff = -diff;
+
+    return (diff > WORK_START_TOL_DEG) ? 1 : 2;
 }
 
 /* ---- 画角度警告界面 ---- */
@@ -121,13 +129,12 @@ static void Work_DrawWarn(void)
         OLED_ShowString(16, 32, (char *)(Param_LimCalibrated() ? "Out of range" : "Set U/D Limit"), OLED_8X16);
         OLED_ShowString(12, 48, (char *)"Hold OK Setup", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /* ---- 进入 Work ---- */
 void Work_Entry(void)
 {
-    g_work_cur_valid = 0;
     g_work_warn_tick = 0;
 
     /* 上下限位未标定：Work 直接显示常驻警告，防乱按触发运行 */
@@ -152,8 +159,6 @@ void Work_ShowAngle(float ang)
         return;
 
     g_work_cur_angle = ang;   /* 内部仍用物理角度判断限位范围 */
-    g_work_cur_valid = 1;
-    g_work_cur_tick  = SysTick_GetTick();
 
     if (g_work_warn_show)
         return;
@@ -206,16 +211,16 @@ AppState_t Work_OnKeyUp(void)
         return STATE_WORK;
 
     cal = Param_LimCalibrated();
-    can = cal ? Work_CanMove() : 0;
+    can = cal ? Work_CanMove(g_lim_up) : 0;
 
-    if (!can)   /* 未标定限位也禁止启动 */
+    if (can == 0)   /* 未标定、读取失败或角度越界 */
     {
         g_work_warn_show = 1;
         g_work_warn_tick = 0;
         Work_DrawWarn();
         return STATE_WORK;
     }
-    return Running_StartOpen();
+    return (can == 1) ? Running_StartOpen() : STATE_WORK;
 }
 
 /* ---- 下键：角度不在限位内时禁止关门并显示警告 ---- */
@@ -227,16 +232,16 @@ AppState_t Work_OnKeyDown(void)
         return STATE_WORK;
 
     cal = Param_LimCalibrated();
-    can = cal ? Work_CanMove() : 0;
+    can = cal ? Work_CanMove(g_lim_dn) : 0;
 
-    if (!can)   /* 未标定限位也禁止启动 */
+    if (can == 0)   /* 未标定、读取失败或角度越界 */
     {
         g_work_warn_show = 1;
         g_work_warn_tick = 0;
         Work_DrawWarn();
         return STATE_WORK;
     }
-    return Running_StartClose();
+    return (can == 1) ? Running_StartClose() : STATE_WORK;
 }
 
 /* ---- 确认键：TODO 密码验证 ---- */
@@ -266,7 +271,7 @@ void OLED_BootAnimation(void)
 {
     u8 i, progress;
     // 进度条参数（居中放置）
-    u8 bar_x = 29, bar_y = 40, bar_w = 70, bar_h = 10;
+    u8 bar_x = 29, bar_y = 40, bar_w = 54, bar_h = 10;
 		u8 num_x;
     // 1. 清屏并显示标题（根据语言切换）
     OLED_Clear();
@@ -301,9 +306,9 @@ void OLED_BootAnimation(void)
         }
 
         // 显示百分比数字（右侧，三位补零）
-        num_x = bar_x + bar_w + 2;
-        OLED_ShowNum(num_x, bar_y, progress, 3, OLED_6X8);
-        OLED_ShowChar(num_x + 3 * 6, bar_y, '%', OLED_6X8);
+        num_x = bar_x + bar_w + 4;
+        OLED_ShowNum(num_x, bar_y, progress, 3, OLED_8X16);
+        OLED_ShowChar(num_x + 3 * 8, bar_y, '%', OLED_8X16);
 
         // 刷新屏幕
         OLED_Update();
@@ -325,7 +330,7 @@ void OLED_ShowLogo(void)
     u8 i;
 
     OLED_Clear();
-    OLED_ShowImage(33, 0, 61, 64, logoData);
+    OLED_ShowImage(41, 10, 44, 44, logoData);
     OLED_Update();
 
     for (i = 0; i < 12; i++)      /* 12 x 250ms = 3 秒 */

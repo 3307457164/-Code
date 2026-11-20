@@ -45,7 +45,7 @@ static void LWork_DrawMain(void)
     OLED_ShowNum(64, 48, g_limit_run_spd, 3, OLED_8X16);
     OLED_ShowString(88, 48, (char *)"Hz", OLED_8X16);
 
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
@@ -65,7 +65,7 @@ static void LWarn_Draw(void)
         OLED_ShowString(12, 32, (char *)"Set Ht/Travel", OLED_8X16);
         OLED_ShowString(12, 48, (char *)"Hold OK Setup", OLED_8X16);
     }
-    OLED_UpdateArea(0, 0, 128, 64);
+    OLED_Update();
 }
 
 /**
