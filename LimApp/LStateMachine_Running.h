@@ -44,5 +44,6 @@ void LRunning_PositionStop(void);
 void LRunning_ObserveLimits(u8 dir, u8 upper, u8 lower);
 u8   LRunning_PositionValid(void);
 u16  LRunning_PositionGet(void);
+u8   LRunning_GetSpeedHz(void);
 
 #endif

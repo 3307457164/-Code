@@ -38,6 +38,7 @@ static float g_pos_ramp_deg;      /* 1 秒减速额外走过的角度 */
 static float g_pos_switch_deg;    /* 稳定缓行 + 减速补偿后的切换阈值 */
 static float g_pos_speed_dps;     /* 实测运行角速度(度/秒) */
 static float g_pos_range_deg;     /* 有效行程角度 */
+static u16   g_pos_percent_x10;   /* 门体开度百分比 x10 */
 static u16   g_pos_sample_tick;   /* 上一次位置采样时刻 */
 static u8    g_pos_speed_cnt;     /* 有效速度采样次数 */
 static u8    g_slow_switched;     /* 1=already switched to slow */
@@ -117,6 +118,7 @@ void Running_Reset(void)
     g_pos_switch_deg = 0.0f;
     g_pos_speed_dps = 0.0f;
     g_pos_range_deg = 0.0f;
+    g_pos_percent_x10 = 0xFFFF;
     g_pos_sample_tick = 0;
     g_pos_speed_cnt = 0;
     g_slow_switched = 0;
@@ -132,6 +134,8 @@ AppState_t Running_StartOpen(void)
 {
     float range, deg_per_cm;
 
+    if (!Param_LicenseUnlocked())
+        return STATE_RUNNING;
 
     if (g_pos_run_act)
     {
@@ -210,6 +214,8 @@ AppState_t Running_StartClose(void)
 {
     float range, deg_per_cm;
 
+    if (!Param_LicenseUnlocked())
+        return STATE_RUNNING;
 
     if (g_pos_run_act)
     {
@@ -353,8 +359,29 @@ u8 Running_GetMode(void)
     return g_run_mode;
 }
 
+u8 Running_GetSpeedHz(void)
+{
+    if (!g_pos_run_act || g_rev_pend)
+        return 0;
+
+    if (!g_slow_switched)
+        return g_run_spd;
+
+    return (g_run_mode == RUN_MODE_OPEN) ? g_slow_up_spd : g_slow_dn_spd;
+}
+
+u16 Running_GetPositionX10(void)
+{
+    return g_pos_percent_x10;
+}
+
 AppState_t Running_OnComplete(void)
 {
+    if (g_run_mode == RUN_MODE_OPEN)
+        g_pos_percent_x10 = 1000;
+    else if (g_run_mode == RUN_MODE_CLOSE)
+        g_pos_percent_x10 = 0;
+
     g_pos_run_act = 0;
     g_rev_pend    = 0;
     if (g_run_mode == RUN_MODE_STOP)
@@ -455,6 +482,22 @@ void Running_OnPosUpdate(float raw)
     if (diff > 180.0f)      diff -= 360.0f;
     else if (diff < -180.0f) diff += 360.0f;
     if (diff < 0.0f)        diff = -diff;
+
+    if (g_pos_range_deg > 0.1f)
+    {
+        float percent;
+
+        if (g_run_mode == RUN_MODE_OPEN)
+            percent = (g_pos_range_deg - diff) * 100.0f / g_pos_range_deg;
+        else
+            percent = diff * 100.0f / g_pos_range_deg;
+
+        if (percent < 0.0f)
+            percent = 0.0f;
+        if (percent > 100.0f)
+            percent = 100.0f;
+        g_pos_percent_x10 = (u16)(percent * 10.0f + 0.5f);
+    }
 
     /* 缓行切换：按运行方向和安装方向算剩余角度 */
     if (!g_slow_switched)

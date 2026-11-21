@@ -16,10 +16,21 @@
 #define APP_LOG_ENABLE 0
 #endif
 
+/* Lightweight source tracing: prints trigger source and motor start/stop. */
+#ifndef TRACE_ENABLE
+#define TRACE_ENABLE 1
+#endif
+
 #if APP_LOG_ENABLE
 #define APP_LOG(x) x
 #else
 #define APP_LOG(x)
+#endif
+
+#if TRACE_ENABLE
+#define TRACE_LOG(x) x
+#else
+#define TRACE_LOG(x)
 #endif
 
 
@@ -33,5 +44,10 @@ void Debug_Init(void);
  * @param str 待发送字符串（以 '\0' 结尾）
  */
 void debug_println(const char *str);
+
+/**
+ * @brief 发送两个标记字符并换行
+ */
+void debug_trace2(u8 a, u8 b);
 
 #endif

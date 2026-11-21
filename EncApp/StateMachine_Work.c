@@ -207,6 +207,8 @@ AppState_t Work_OnKeyUp(void)
 {
     u8 can, cal;
 
+    if (!Param_LicenseUnlocked())
+        return STATE_WORK;
     if (g_work_warn_show)
         return STATE_WORK;
 
@@ -228,6 +230,8 @@ AppState_t Work_OnKeyDown(void)
 {
     u8 can, cal;
 
+    if (!Param_LicenseUnlocked())
+        return STATE_WORK;
     if (g_work_warn_show)
         return STATE_WORK;
 

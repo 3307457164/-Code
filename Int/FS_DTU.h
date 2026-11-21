@@ -90,7 +90,7 @@ u8 FS_DTU_SendAck(u16 seq, const char *result);
  * @brief  向云端上报状态、遥测或配置响应
  *
  * @param  status 状态名称，例如 "OPENING"、"TELEM"、"CFG"
- * @param  arg    附加参数，例如 "POS=100"、"V=310.2;I=2.3;P=700"
+ * @param  arg    附加参数，例如 "POS=55.2;SPD=60"、"V=310.2;I=2.3;P=700"
  *
  * @return FS_DTU_OK 表示已写入 UART4，FS_DTU_FAIL 表示发送失败
  */

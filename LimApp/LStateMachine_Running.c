@@ -168,6 +168,11 @@ u16 LRunning_PositionGet(void)
     return s_pos_milli;
 }
 
+u8 LRunning_GetSpeedHz(void)
+{
+    return s_track_speed;
+}
+
 /**
  * @brief 按记忆数据预估本次全速运行总时间
  * @return 预估总时间(ms)，0 表示数据异常/未记忆
@@ -408,6 +413,9 @@ static LSM_State_t LRunning_Command(u8 dir)
 {
     u8 speed = g_limit_run_spd;
     u8 limits[2];
+
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_RUNNING;
 
     LimitOutput_GetState(&limits[0], &limits[1]);
     if (limits[dir >> 1])

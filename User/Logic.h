@@ -29,9 +29,11 @@ typedef struct
     u8 mode;            /* CONTROL_ENCODER 或 CONTROL_LIMIT */
     u8 state;           /* LOGIC_STATE_xxx */
     u8 emergency;       /* 1=急停已锁存 */
+    u8 license_locked;  /* 1=许可锁定 */
     u8 direction;       /* 1=开门，2=关门，0=停止 */
     u8 position_valid;  /* 1=position 有效 */
-    float position;     /* 编码器显示角度 */
+    u16 position_x10;   /* 门体开度百分比 x10，0~1000 */
+    u8 speed_hz;        /* 当前运行频率 Hz，停止时为 0 */
     u8 upper_limit;     /* 1=上限位到位 */
     u8 lower_limit;     /* 1=下限位到位 */
 } Logic_StatusSnapshot_t;

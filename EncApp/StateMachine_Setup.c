@@ -1171,6 +1171,9 @@ AppState_t Setup_OnBack(void)
 /* ---- 点动事件响应：按下转、松开停；方向框滑向所选方向 ---- */
 AppState_t Setup_JogUp(void)
 {
+    if (!Param_LicenseUnlocked())
+        return STATE_SETUP;
+
     if (g_setup_mode == SETUP_MODE_JOG)
     {
         if (g_setup_jog_dir)
@@ -1199,6 +1202,9 @@ AppState_t Setup_JogUp(void)
 
 AppState_t Setup_JogDn(void)
 {
+    if (!Param_LicenseUnlocked())
+        return STATE_SETUP;
+
     if (g_setup_mode == SETUP_MODE_JOG)
     {
         if (g_setup_jog_dir)

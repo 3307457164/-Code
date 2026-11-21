@@ -55,7 +55,7 @@ void main()
     RcPair_Load();   /* 上电读配对表进 RAM */
     Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
     EmergencyStop_Init();
-#if APP_LOG_ENABLE
+#if APP_LOG_ENABLE || TRACE_ENABLE
     Debug_Init();
 #endif
     OLED_Init();

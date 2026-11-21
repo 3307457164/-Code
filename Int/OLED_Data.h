@@ -30,5 +30,6 @@ extern u8 code RemoteIcon[];
 extern u8 code SetupArrowUpIcon[];
 extern u8 code WarningIcon[];
 extern u8 code EmergencyStopIcon[];
+extern u8 code LicenseLockedIcon[];
 extern u8 code logoData[];
 #endif

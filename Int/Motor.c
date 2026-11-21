@@ -594,6 +594,7 @@ void Motor_RunFreq(float freq_hz)
     u8 mode = MODE_FREQ;   /* 频率模式 */
     u8 buf[4];
 
+    TRACE_LOG(debug_trace2('M', '+'));
     g_motor_mode = MODE_FREQ;
     /* 切到频率模式 */
     Motor_WriteReg(0x02, 1, &mode);
@@ -681,6 +682,7 @@ void Motor_StopFreq(void)
 {
     u8 zero[4];
 
+    TRACE_LOG(debug_trace2('M', '-'));
     /* 只把频率写 0，不切模式 0，让 VFD 自己抱闸 */
     Motor_FloatToLittle(zero, 0.0f);
     Motor_WriteReg(0x04, 4, zero);

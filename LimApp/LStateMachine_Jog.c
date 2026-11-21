@@ -5,6 +5,7 @@
 #include "Motor.h"
 #include "LimitOutput.h"
 #include "OLED.h"
+#include "Param.h"
 #include "SysTick.h"
 #include <stdio.h>
 
@@ -294,6 +295,9 @@ void LJog_Tick(void)
  */
 LSM_State_t LJog_OnUpPress(void)
 {
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_JOG;
+
     if (s_move_dir != LJOG_MOVE_STOP)
         return LSM_STATE_JOG;
 
@@ -308,6 +312,9 @@ LSM_State_t LJog_OnUpPress(void)
  */
 LSM_State_t LJog_OnDownPress(void)
 {
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_JOG;
+
     if (s_move_dir != LJOG_MOVE_STOP)
         return LSM_STATE_JOG;
 

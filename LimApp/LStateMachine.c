@@ -63,6 +63,8 @@ static const char *LSM_EventName(u8 e)
 const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_WORK,  EVENT_UP,          LWork_OnUp},
     {LSM_STATE_WORK,  EVENT_DOWN,        LWork_OnDown},
+    {LSM_STATE_WORK,  EVENT_UP_PRESS,    LWork_OnUp},
+    {LSM_STATE_WORK,  EVENT_DOWN_PRESS,  LWork_OnDown},
     {LSM_STATE_WORK,  EVENT_CONFIRM_LONG,    LWork_OnConfirmLong},
     {LSM_STATE_WORK,  EVENT_CLOUD_OPEN,  LWork_OnUp},
     {LSM_STATE_WORK,  EVENT_CLOUD_CLOSE, LWork_OnDown},

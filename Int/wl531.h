@@ -23,6 +23,8 @@
 #define WL531_SYNC_MIN_US    4000
 #define WL531_SYNC_MAX_US    12000
 #define WL531_BIT_THRESH_US  660
+#define WL531_PULSE_MIN_US   150
+#define WL531_PULSE_MAX_US   1800
 #define WL531_TIMEOUT_US     20000
 #define WL531_CODE_BITS      24
 
@@ -50,7 +52,7 @@ typedef struct {
 void Wl531_Init(void);
 
 /**
- * @brief 取一帧有效码（正常模式：只认已配对的码）
+ * @brief 取一帧有效码（正常模式：已配对码连续确认两帧）
  * @return 解码结果，valid=1 表示有新码
  */
 Wl531_Result Wl531_GetCode(void);

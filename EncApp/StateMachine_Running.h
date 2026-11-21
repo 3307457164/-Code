@@ -26,4 +26,16 @@ AppState_t Running_OnCloudStop(void);
  * @return RUN_MODE_OPEN/RUN_MODE_CLOSE/RUN_MODE_STOP
  */
 u8 Running_GetMode(void);
+
+/**
+ * @brief  获取当前屏幕显示频率
+ * @return Hz；停止时为 0
+ */
+u8 Running_GetSpeedHz(void);
+
+/**
+ * @brief  获取门体开度百分比 x10
+ * @return 0~1000；0xFFFF 表示位置无效
+ */
+u16 Running_GetPositionX10(void);
 #endif

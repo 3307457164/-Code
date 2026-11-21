@@ -40,3 +40,14 @@ void debug_println(const char *str)
     SBUF = '\n'; while (!TI); TI = 0;
 }
 
+/**
+ * @brief 发送两个标记字符并换行
+ */
+void debug_trace2(u8 a, u8 b)
+{
+    SBUF = a; while (!TI); TI = 0;
+    SBUF = b; while (!TI); TI = 0;
+    SBUF = '\r'; while (!TI); TI = 0;
+    SBUF = '\n'; while (!TI); TI = 0;
+}
+

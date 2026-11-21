@@ -109,6 +109,9 @@ void LWork_Tick(void)
  */
 LSM_State_t LWork_OnUp(void)
 {
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_WORK;
+
     if (g_warn_show)
         return LSM_STATE_WORK;
 
@@ -128,6 +131,9 @@ LSM_State_t LWork_OnUp(void)
  */
 LSM_State_t LWork_OnDown(void)
 {
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_WORK;
+
     if (g_warn_show)
         return LSM_STATE_WORK;
 

@@ -1,4 +1,5 @@
 #include "Logic.h"
+#include "LStateMachine_Work.h"
 #include "LimitOutput.h"
 #include "EmergencyStop.h"
 #include "Key.h"
@@ -7,6 +8,12 @@
 #define ESTOP_TITLE_CN  "紧急停止"
 #define ESTOP_HOLD_CN   "长按确认"
 
+static char code LICENSE_EXPIRED_CN[] = {
+    0xCC,0xE5,0xD1,0xE9,0xD2,0xD1,0xB5,0xBD,0xC6,0xDA,0x00
+};
+static char code CONTACT_DEALER_CN[] = {
+    0xC7,0xEB,0xC1,0xAA,0xCF,0xB5,0xBE,0xAD,0xCF,0xFA,0xC9,0xCC,0x00
+};
 
 static u16 g_pos_tick;
 static u8  g_emergency_stopped;
@@ -15,6 +22,7 @@ static u16 g_emergency_confirm_tick;
 static u8  g_emergency_released_shown;
 static u16 g_anim_tick;
 static u16 g_statemachine_tick;
+static u8  g_license_screen_shown;
 
 /**
  * @brief App 初始化和运行函数指针类型
@@ -188,6 +196,23 @@ const AppRun code g_app_run[] = {
     LimitApp_Run,      /* CONTROL_LIMIT   */
 };
 
+static void Logic_ShowLicenseLocked(void)
+{
+    OLED_Clear();
+    OLED_ShowImage(48, 0, 32, 32, LicenseLockedIcon);
+    if (g_lang_cn)
+    {
+        OLED_ShowString(24, 32, LICENSE_EXPIRED_CN, OLED_8X16);
+        OLED_ShowString(16, 48, CONTACT_DEALER_CN, OLED_8X16);
+    }
+    else
+    {
+        OLED_ShowString(12, 32, "TRIAL EXPIRED", OLED_8X16);
+        OLED_ShowString(8, 48, "CONTACT DEALER", OLED_8X16);
+    }
+    OLED_Update();
+}
+
 /**
  * @brief 根据当前控制模式初始化对应 App
  */
@@ -196,6 +221,7 @@ void Logic_Init(void)
     g_pos_tick = 0;
     g_anim_tick = 0;
     g_statemachine_tick = 0;
+    g_license_screen_shown = 0;
 		SM_QueueInit();   /* 先初始化公共事件队列，编码器/限位都要用 */
     g_emergency_stopped = 0;
     LimitOutput_Init();
@@ -214,6 +240,27 @@ void Logic_Run(void)
         return;
     }
 
+    if (!Param_LicenseUnlocked() && Logic_IsWork())
+    {
+        Logic_ClearEventQueue();
+        Key_ClearAll();
+        if (!g_license_screen_shown)
+        {
+            g_license_screen_shown = 1;
+            Logic_ShowLicenseLocked();
+        }
+        return;
+    }
+
+    if (g_license_screen_shown)
+    {
+        g_license_screen_shown = 0;
+        if (g_control_mode == CONTROL_ENCODER)
+            Work_Entry();
+        else
+            LWork_Entry();
+    }
+
     g_app_run[g_control_mode]();
 }
 
@@ -223,7 +270,7 @@ void Logic_Run(void)
  */
 void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
 {
-    float raw_pos;
+    u16 position_x10;
     u8 upper;
     u8 lower;
 
@@ -234,9 +281,11 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
     snapshot->state = LOGIC_STATE_UNKNOWN;
     snapshot->emergency = (EmergencyStop_IsLatched() ||
                            g_emergency_stopped) ? 1 : 0;
+    snapshot->license_locked = Param_LicenseUnlocked() ? 0 : 1;
     snapshot->direction = 0;
     snapshot->position_valid = 0;
-    snapshot->position = 0.0f;
+    snapshot->position_x10 = 0;
+    snapshot->speed_hz = 0;
     snapshot->upper_limit = 0;
     snapshot->lower_limit = 0;
 
@@ -252,6 +301,8 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
 
     if (g_control_mode == CONTROL_ENCODER)
     {
+        position_x10 = Running_GetPositionX10();
+
         switch (SM_GetState())
         {
         case STATE_WORK:
@@ -260,6 +311,7 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
         case STATE_RUNNING:
             snapshot->state = LOGIC_STATE_RUNNING;
             snapshot->direction = Running_GetMode();
+            snapshot->speed_hz = Running_GetSpeedHz();
             break;
         case STATE_SETUP:
             snapshot->state = LOGIC_STATE_SETUP;
@@ -270,15 +322,11 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
         default:
             break;
         }
-
-        if (SM_GetLastPosition(&raw_pos))
-        {
-            snapshot->position = Param_AngleView(raw_pos);
-            snapshot->position_valid = 1;
-        }
     }
     else
     {
+        position_x10 = 0xFFFF;
+
         switch (LSM_GetState())
         {
         case LSM_STATE_WORK:
@@ -287,6 +335,7 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
         case LSM_STATE_RUNNING:
             snapshot->state = LOGIC_STATE_RUNNING;
             snapshot->direction = LRunning_GetMode();
+            snapshot->speed_hz = LRunning_GetSpeedHz();
             break;
         case LSM_STATE_SETUP:
             snapshot->state = LOGIC_STATE_SETUP;
@@ -303,6 +352,23 @@ void Logic_GetStatusSnapshot(Logic_StatusSnapshot_t *snapshot)
         default:
             break;
         }
+
+        if (LRunning_PositionValid())
+            position_x10 = LRunning_PositionGet();
+    }
+
+    if (position_x10 == 0xFFFF)
+    {
+        if (snapshot->upper_limit)
+            position_x10 = 1000;
+        else if (snapshot->lower_limit)
+            position_x10 = 0;
+    }
+
+    if (position_x10 <= 1000)
+    {
+        snapshot->position_x10 = position_x10;
+        snapshot->position_valid = 1;
     }
 }
 
@@ -360,6 +426,8 @@ u8 Logic_CanStartDirection(u8 dir)
     u8 mode;
 
     if (EmergencyStop_IsLatched() || g_emergency_stopped)
+        return 0;
+    if (!Param_LicenseUnlocked())
         return 0;
     if (Logic_IsWork())
         return 1;

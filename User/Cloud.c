@@ -10,6 +10,7 @@
  */
 
 #include "Cloud.h"
+#include "Debug.h"
 #include "FS_DTU.h"
 #include "Logic.h"
 #include "StateMachine.h"
@@ -21,6 +22,7 @@
 #define CLOUD_PENDING_TIMEOUT_MS    500u
 #define CLOUD_STATUS_AFTER_ACK_MS   1000u
 #define CLOUD_TELEM_TIMEOUT_MS      1200u
+#define CLOUD_RUN_REPORT_MS         1000u
 #define CLOUD_ARG_MAX               40
 
 static u8  s_pending;
@@ -30,6 +32,7 @@ static u16 s_pending_tick;
 static u8  s_status_req;
 static u8  s_status_req_force;
 static u16 s_status_req_tick;
+static u16 s_run_report_tick;
 static char s_last_status[12];
 
 static u8  s_telem_pending;
@@ -104,6 +107,8 @@ static const char *Cloud_StatusName(const Logic_StatusSnapshot_t *st)
 
     if (st->state == LOGIC_STATE_WORK)
     {
+        if (st->license_locked)
+            return "LOCKED";
         if (st->upper_limit)
             return "OPENED";
         if (st->lower_limit)
@@ -125,22 +130,24 @@ static const char *Cloud_StatusName(const Logic_StatusSnapshot_t *st)
 
 static u8 Cloud_AppendFloatField(char *out, u8 *pos, const char *name,
                                  float value, u8 frac_digits);
+static u8 Cloud_AppendChar(char *out, u8 *pos, char ch);
+static u8 Cloud_AppendUInt(char *out, u8 *pos, u16 value);
 
 /**
- * @brief  生成状态帧的位置参数。
+ * @brief  生成状态帧的位置和速度参数。
  *
  * @param  out     输出缓冲区
  * @param  max_len 输出缓冲区长度
  * @param  st      应用状态快照
  *
- * @note   编码器模式输出 POS=x.x；机械模式或位置无效时输出 POS=NA。
+ * @note   位置统一为门体百分比；位置无效时输出 POS=NA。
  */
-static void Cloud_BuildPositionArg(char *out, u8 max_len,
-                                   const Logic_StatusSnapshot_t *st)
+static void Cloud_BuildStatusArg(char *out, u8 max_len,
+                                 const Logic_StatusSnapshot_t *st)
 {
     u8 pos = 0;
 
-    if (max_len < 10)
+    if (max_len < 20)
     {
         out[0] = 0;
         return;
@@ -149,10 +156,21 @@ static void Cloud_BuildPositionArg(char *out, u8 max_len,
     if (!st->position_valid)
     {
         (void)strcpy(out, "POS=NA");
+        pos = 6;
+    }
+    else if (!Cloud_AppendFloatField(out, &pos, "POS",
+                                     (float)st->position_x10 * 0.1f, 1))
+    {
+        out[0] = 0;
         return;
     }
 
-    if (!Cloud_AppendFloatField(out, &pos, "POS", st->position, 1))
+    if (!Cloud_AppendChar(out, &pos, ';') ||
+        !Cloud_AppendChar(out, &pos, 'S') ||
+        !Cloud_AppendChar(out, &pos, 'P') ||
+        !Cloud_AppendChar(out, &pos, 'D') ||
+        !Cloud_AppendChar(out, &pos, '=') ||
+        !Cloud_AppendUInt(out, &pos, st->speed_hz))
     {
         out[0] = 0;
         return;
@@ -506,15 +524,11 @@ static void Cloud_ServiceConfigQuery(void)
 /**
  * @brief  立即读取并发送当前状态。
  */
-static void Cloud_SendStatus(void)
+static void Cloud_SendStatus(const Logic_StatusSnapshot_t *st, const char *name)
 {
-    Logic_StatusSnapshot_t st;
-    const char *name;
-    char arg[12];
+    char arg[20];
 
-    Logic_GetStatusSnapshot(&st);
-    name = Cloud_StatusName(&st);
-    Cloud_BuildPositionArg(arg, sizeof(arg), &st);
+    Cloud_BuildStatusArg(arg, sizeof(arg), st);
     (void)FS_DTU_SendStatus(name, arg);
 
     (void)strcpy(s_last_status, name);
@@ -530,17 +544,34 @@ static void Cloud_ReportStatus(u8 force)
     Logic_StatusSnapshot_t st;
     const char *name;
     u8 auto_report;
+    u8 periodic_report;
+    u16 now;
 
     Logic_GetStatusSnapshot(&st);
     name = Cloud_StatusName(&st);
     auto_report = (st.emergency ||
                    st.state == LOGIC_STATE_WORK ||
                    st.state == LOGIC_STATE_RUNNING) ? 1 : 0;
+    periodic_report = 0;
+    now = SysTick_GetTick();
 
-    if (force ||
+    if (st.state == LOGIC_STATE_RUNNING)
+    {
+        if ((u16)(now - s_run_report_tick) >= CLOUD_RUN_REPORT_MS)
+        {
+            s_run_report_tick = now;
+            periodic_report = 1;
+        }
+    }
+    else
+    {
+        s_run_report_tick = now;
+    }
+
+    if (force || periodic_report ||
         (auto_report && strcmp(s_last_status, name) != 0))
     {
-        Cloud_SendStatus();
+        Cloud_SendStatus(&st, name);
     }
 }
 
@@ -622,6 +653,21 @@ static void Cloud_HandleCommands(void)
 
     while (FS_DTU_GetCommand(&cmd))
     {
+        if (strcmp(cmd.cmd, "LOCK") == 0 ||
+            strcmp(cmd.cmd, "UNLOCK") == 0)
+        {
+            if (strcmp(cmd.arg, "0") != 0)
+            {
+                (void)FS_DTU_SendAck(cmd.seq, "REJECT");
+                continue;
+            }
+
+            Param_SetLicenseUnlocked(strcmp(cmd.cmd, "UNLOCK") == 0);
+            (void)FS_DTU_SendAck(cmd.seq, "OK");
+            Cloud_RequestStatus(1);
+            continue;
+        }
+
         if (s_telem_pending || s_cfg_pending)
         {
             (void)FS_DTU_SendAck(cmd.seq, "BUSY");
@@ -697,6 +743,7 @@ static void Cloud_HandleCommands(void)
             continue;
         }
 
+        TRACE_LOG(debug_trace2('C', (u8)cmd.cmd[0]));
         (void)Logic_TakeCloudResult();
         if (!EnQueue(&event_queue, (u8)event))
         {
@@ -723,6 +770,7 @@ void Cloud_Init(void)
     s_status_req = 0;
     s_status_req_force = 0;
     s_status_req_tick = 0;
+    s_run_report_tick = SysTick_GetTick();
     s_telem_pending = 0;
     s_telem_wait_start = 0;
     s_telem_valid = 0;

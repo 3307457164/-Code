@@ -226,6 +226,9 @@ static void LMemory_Start(u8 dir)
  */
 LSM_State_t LMemory_OnKeyUp(void)
 {
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_MEMORY;
+
 #if APP_LOG_ENABLE
 #endif
     LMemory_Start(LSM_RUN_OPEN);
@@ -237,6 +240,9 @@ LSM_State_t LMemory_OnKeyUp(void)
  */
 LSM_State_t LMemory_OnKeyDown(void)
 {
+    if (!Param_LicenseUnlocked())
+        return LSM_STATE_MEMORY;
+
 #if APP_LOG_ENABLE
 #endif
     LMemory_Start(LSM_RUN_CLOSE);

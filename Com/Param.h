@@ -21,6 +21,7 @@ extern u8 g_boot_flag;	 /* 为0表示没有选择模式 第一次上电会进入模式选择*/
 extern u8 g_motor_rev;   /* 1=电机反向安装(左装) 0=正向(右装) */
 extern u8 g_enc_lim_up_set; /* 1=编码器上限位角度已设过（持久化） */
 extern u8 g_enc_lim_dn_set; /* 1=编码器下限位角度已设过（持久化） */
+extern u8 g_license_unlocked; /* 1=允许运行，0=锁定 */
 
 extern float g_lim_up;    /* 上限位角度（连续角 0~360） */
 extern float g_lim_dn;    /* 下限位角度 */
@@ -58,5 +59,16 @@ float Param_AngleView(float raw);
 u8 Param_LimCalibrated(void);
 
 void Param_SetMotorDir(u8 rev);
+
+/**
+ * @brief  查询是否允许启动
+ * @return 1=允许，0=锁定
+ */
+u8 Param_LicenseUnlocked(void);
+
+/**
+ * @brief  设置许可状态并保存 EEPROM
+ */
+void Param_SetLicenseUnlocked(u8 unlocked);
 
 #endif

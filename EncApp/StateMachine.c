@@ -67,6 +67,8 @@ const TransItem_t code g_trans_table[] = {
     /* ©¤©¤©¤©¤ Work Ì¬ ©¤©¤©¤©¤ */
     {STATE_WORK,    EVENT_UP,           Work_OnKeyUp},
     {STATE_WORK,    EVENT_DOWN,         Work_OnKeyDown},
+    {STATE_WORK,    EVENT_UP_PRESS,     Work_OnKeyUp},
+    {STATE_WORK,    EVENT_DOWN_PRESS,   Work_OnKeyDown},
     {STATE_WORK,    EVENT_BACK,       Work_OnReturn},
     {STATE_WORK,    EVENT_CONFIRM,      Work_OnConfirm},
     {STATE_WORK,    EVENT_PASSWORD_OK,      Work_OnPwdOk},

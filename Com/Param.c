@@ -14,6 +14,7 @@
 /* b[19] 高 2 位：编码器上下限位已标定标记（低 1 位仍是 g_boot_flag） */
 #define PARAM_FLAG_LIM_UP  0x40   /* bit6：上限位角度已设过 */
 #define PARAM_FLAG_LIM_DN  0x20   /* bit5：下限位角度已设过 */
+#define PARAM_FLAG_LOCK    0x80   /* bit7：许可锁定，1=禁止启动 */
 
 extern u8 g_lang_cn;   /* 1=中文 0=英文 */
 
@@ -31,6 +32,7 @@ u8 g_boot_flag    = 0;
 u8 g_motor_rev    = 0;   /* 1=反向安装(左装) */
 u8 g_enc_lim_up_set = 0;  /* 编码器上限位角度已设过（持久化） */
 u8 g_enc_lim_dn_set = 0;  /* 编码器下限位角度已设过（持久化） */
+u8 g_license_unlocked = 1; /* 出厂默认允许运行，后台可下发 LOCK */
 
 u16 g_limit_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 u16 g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
@@ -141,10 +143,11 @@ static void Param_ToBuf(u8 *b)
 
     b[17] = g_lang_cn ? 1 : 0;
     b[18] = g_control_mode;
-    /* b[19] 低 1 位=是否已选过模式，高 2 位=上下限位标定标记（记录布局不变，老记录兼容） */
+    /* b[19]：bit0=模式选择，bit5/6=上下限位标定，bit7=许可锁定 */
     b[19] = (u8)(g_boot_flag |
                  (g_enc_lim_up_set ? PARAM_FLAG_LIM_UP : 0) |
-                 (g_enc_lim_dn_set ? PARAM_FLAG_LIM_DN : 0));
+                 (g_enc_lim_dn_set ? PARAM_FLAG_LIM_DN : 0) |
+                 (g_license_unlocked ? 0 : PARAM_FLAG_LOCK));
 
     b[20] = (u8)g_limit_door_height_cm;
     b[21] = (u8)(g_limit_door_height_cm >> 8);
@@ -208,6 +211,7 @@ void Param_Load(void)
         g_motor_rev     = 0;
         g_enc_lim_up_set = 0;
         g_enc_lim_dn_set = 0;
+        g_license_unlocked = 1;
 
         g_limit_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
         g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
@@ -249,6 +253,7 @@ void Param_Load(void)
     g_boot_flag       = (u8)(b[19] & 0x01);      /* 低 1 位：是否已选过模式 */
     g_enc_lim_up_set  = (b[19] & PARAM_FLAG_LIM_UP) ? 1 : 0;
     g_enc_lim_dn_set  = (b[19] & PARAM_FLAG_LIM_DN) ? 1 : 0;
+    g_license_unlocked = (b[19] & PARAM_FLAG_LOCK) ? 0 : 1;
 
     g_limit_door_height_cm = (u16)b[20] | ((u16)b[21] << 8);
     g_limit_slow_up_cm     = (u16)b[22] | ((u16)b[23] << 8);
@@ -305,4 +310,19 @@ void Param_Save(void)
     Param_ToBuf(b);
     Eeprom_EraseSector(EEPROM_ADDR_PARAM);
     Eeprom_Write(EEPROM_ADDR_PARAM, b, PARAM_SIZE);
+}
+
+u8 Param_LicenseUnlocked(void)
+{
+    return g_license_unlocked ? 1 : 0;
+}
+
+void Param_SetLicenseUnlocked(u8 unlocked)
+{
+    unlocked = unlocked ? 1 : 0;
+    if (g_license_unlocked == unlocked)
+        return;
+
+    g_license_unlocked = unlocked;
+    Param_Save();
 }
