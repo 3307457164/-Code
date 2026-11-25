@@ -6,10 +6,11 @@
 #include "Param.h"
 #include "Eeprom.h"
 #include "RcPair.h"
+#include "Interlock.h"
 
 extern u8 g_lang_cn;
 
-#define LSETUP_ITEM_SIZE  12
+#define LSETUP_ITEM_SIZE  13
 #define LSETUP_PAGE_SIZE  3
 #define LSETUP_ROW_H      16
 #define LSETUP_LIST_Y     16
@@ -30,7 +31,8 @@ extern u8 g_lang_cn;
 #define LSETUP_ITEM_DN_SLOW_SPD  8
 #define LSETUP_ITEM_REMOTE       9
 #define LSETUP_ITEM_LANG         10
-#define LSETUP_ITEM_RESET        11
+#define LSETUP_ITEM_INTERLOCK    11
+#define LSETUP_ITEM_RESET        12
 
 #define LSETUP_HEIGHT_MIN   50
 #define LSETUP_HEIGHT_MAX   999
@@ -55,6 +57,7 @@ static const LSetupItem_t code g_lsetup_menu[] = {
     {"œ¬ª∫––ÀŸ∂»",   "DnSlowSpd",  LSETUP_EDIT_SPEED},
     {"“£øÿ≈‰∂‘",     "RemotePair", LSETUP_EDIT_NONE},
     {"”Ô—‘«–ªª",     "Language",   LSETUP_EDIT_NONE},
+    {"ª•À¯…Ë÷√",     "Interlock",  LSETUP_EDIT_NONE},
     {"ª÷∏¥≥ˆ≥ß",     "FactoryReset", LSETUP_EDIT_NONE},
 };
 
@@ -83,6 +86,8 @@ static u8  g_pend_travel_up_set;
 static u8  g_pend_travel_dn_set;
 static u8  g_pend_motor_rev;
 static u8  g_lsetup_turn;
+static u8  g_lsetup_interlock;
+static u8  g_pend_interlock_enabled;
 
 /* ---- πˆ¬÷±‡º≠◊¥Ã¨£®ÀŸ∂»/æ‡¿Î£© ---- */
 static const u8 code g_tbl_speed[] = {20,30,40,50,60,70,80,90,100};
@@ -209,6 +214,43 @@ static void LSetup_DrawTurn(void)
         OLED_ShowString(40, 32, (char *)"Up:FWD", OLED_8X16);
         OLED_ShowString(40, 48, (char *)"Dn:REV", OLED_8X16);
     }
+    OLED_Update();
+}
+
+static void LSetup_DrawInterlock(void)
+{
+    const char *status;
+    const char *on_text;
+    const char *off_text;
+    u8 w, x;
+
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        status   = g_pend_interlock_enabled ? "ª•À¯◊¥Ã¨:ø™∆Ù" : "ª•À¯◊¥Ã¨:πÿ±’";
+        on_text  = "ø™∆Ùª•À¯";
+        off_text = "πÿ±’ª•À¯";
+    }
+    else
+    {
+        status   = g_pend_interlock_enabled ? "Interlock:ON" : "Interlock:OFF";
+        on_text  = "Interlock ON";
+        off_text = "Interlock OFF";
+    }
+
+    w = LSetup_TextWidth(status);
+    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+    OLED_ShowString(x, 0, (char *)status, OLED_8X16);
+
+    w = LSetup_TextWidth(on_text);
+    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+    OLED_ShowString(x, 16, (char *)on_text, OLED_8X16);
+
+    w = LSetup_TextWidth(off_text);
+    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+    OLED_ShowString(x, 32, (char *)off_text, OLED_8X16);
+
+    OLED_ReverseArea(0, g_pend_interlock_enabled ? 16 : 32, 128, LSETUP_ROW_H);
     OLED_Update();
 }
 
@@ -572,6 +614,7 @@ static void LSetup_CommitPending(void)
 {
     u8 dir_changed = (g_pend_motor_rev != g_motor_rev) ? 1 : 0;
 
+    Interlock_SetEnabled(g_pend_interlock_enabled);
     Param_SetMotorDir(g_pend_motor_rev);
     g_limit_door_height_cm = g_pend_limit_door_height_cm;
     g_limit_run_spd        = g_pend_limit_run_spd;
@@ -648,6 +691,7 @@ void LSetup_Entry(void)
     g_lsetup_reset = 0;
     g_lsetup_exit = 0;
     g_lsetup_turn = 0;
+    g_lsetup_interlock = 0;
     g_lsetup_save_show = 0;
     g_lsetup_save_tick = 0;
 
@@ -666,6 +710,7 @@ void LSetup_Entry(void)
         g_pend_travel_up_set = 0;
         g_pend_travel_dn_set = 0;
         g_pend_motor_rev            = g_motor_rev;
+        g_pend_interlock_enabled    = Interlock_GetEnabled();
     }
 
     LSetup_DrawMenu();
@@ -735,6 +780,7 @@ static u8 LSetup_HasPending(void)
     if (g_pend_travel_up_set || g_pend_travel_dn_set) return 1;
     if (g_pend_limit_door_height_cm != g_limit_door_height_cm) return 1;
     if (g_pend_motor_rev != g_motor_rev) return 1;
+    if (g_pend_interlock_enabled != Interlock_GetEnabled()) return 1;
     if (g_pend_limit_run_spd != g_limit_run_spd) return 1;
     if (g_pend_limit_slow_up_spd != g_limit_slow_up_spd) return 1;
     if (g_pend_limit_slow_dn_spd != g_limit_slow_dn_spd) return 1;
@@ -765,7 +811,7 @@ static void LSetup_DrawExitPrompt(void)
  */
 void LSetup_Tick(void)
 {
-    if (g_lsetup_turn || g_lsetup_exit)
+    if (g_lsetup_turn || g_lsetup_exit || g_lsetup_interlock)
         return;
 
     if (g_lsetup_save_show)
@@ -792,6 +838,13 @@ void LSetup_Tick(void)
  */
 LSM_State_t LSetup_OnKeyUp(void)
 {
+    if (g_lsetup_interlock)
+    {
+        g_pend_interlock_enabled = 1;
+        LSetup_DrawInterlock();
+        return LSM_STATE_SETUP;
+    }
+
     if (g_lsetup_turn)
     {
         g_pend_motor_rev = 0;
@@ -799,7 +852,8 @@ LSM_State_t LSetup_OnKeyUp(void)
         return LSM_STATE_SETUP;
     }
 
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn ||
+        g_lsetup_interlock)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
@@ -819,6 +873,13 @@ LSM_State_t LSetup_OnKeyUp(void)
  */
 LSM_State_t LSetup_OnKeyDown(void)
 {
+    if (g_lsetup_interlock)
+    {
+        g_pend_interlock_enabled = 0;
+        LSetup_DrawInterlock();
+        return LSM_STATE_SETUP;
+    }
+
     if (g_lsetup_turn)
     {
         g_pend_motor_rev = 1;
@@ -826,7 +887,8 @@ LSM_State_t LSetup_OnKeyDown(void)
         return LSM_STATE_SETUP;
     }
 
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn ||
+        g_lsetup_interlock)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1)
@@ -846,7 +908,8 @@ LSM_State_t LSetup_OnKeyDown(void)
  */
 LSM_State_t LSetup_OnKeyUpLong(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn ||
+        g_lsetup_interlock)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -860,7 +923,8 @@ LSM_State_t LSetup_OnKeyUpLong(void)
  */
 LSM_State_t LSetup_OnKeyDownLong(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn ||
+        g_lsetup_interlock)
         return LSM_STATE_SETUP;
 
     if (g_lsetup_mode == 1 && g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -874,7 +938,8 @@ LSM_State_t LSetup_OnKeyDownLong(void)
  */
 LSM_State_t LSetup_OnKeyUpPress(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn || g_lsetup_mode != 1)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn ||
+        g_lsetup_interlock || g_lsetup_mode != 1)
         return LSM_STATE_SETUP;
 
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -888,7 +953,8 @@ LSM_State_t LSetup_OnKeyUpPress(void)
  */
 LSM_State_t LSetup_OnKeyDownPress(void)
 {
-    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn || g_lsetup_mode != 1)
+    if (g_lsetup_lang || g_lsetup_reset || g_lsetup_exit || g_lsetup_turn ||
+        g_lsetup_interlock || g_lsetup_mode != 1)
         return LSM_STATE_SETUP;
 
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
@@ -903,6 +969,12 @@ LSM_State_t LSetup_OnKeyDownPress(void)
 LSM_State_t LSetup_OnConfirm(void)
 {
     u8 item = g_lsetup_index;
+
+    if (g_lsetup_interlock)
+    {
+        LSetup_DrawInterlock();
+        return LSM_STATE_SETUP;
+    }
 
     if (g_lsetup_reset)
         return LSM_STATE_SETUP;   /* ∂Ã∞¥Œﬁ–ß£¨∑¿ŒÛ¥• */
@@ -946,6 +1018,13 @@ LSM_State_t LSetup_OnConfirm(void)
         return LSM_STATE_SETUP;
     }
 
+    if (item == LSETUP_ITEM_INTERLOCK)
+    {
+        g_lsetup_interlock = 1;
+        LSetup_DrawInterlock();
+        return LSM_STATE_SETUP;
+    }
+
     if (item == LSETUP_ITEM_RESET)
     {
         g_lsetup_reset = 1;
@@ -965,6 +1044,9 @@ LSM_State_t LSetup_OnConfirm(void)
  */
 LSM_State_t LSetup_OnConfirmLong(void)
 {
+    if (g_lsetup_interlock)
+        g_lsetup_interlock = 0;
+
     if (g_lsetup_reset)
     {
         LSetup_ResetFactory();
@@ -1006,6 +1088,13 @@ LSM_State_t LSetup_OnBack(void)
     if (g_lsetup_turn)
     {
         g_lsetup_turn = 0;
+        LSetup_DrawMenu();
+        return LSM_STATE_SETUP;
+    }
+
+    if (g_lsetup_interlock)
+    {
+        g_lsetup_interlock = 0;
         LSetup_DrawMenu();
         return LSM_STATE_SETUP;
     }

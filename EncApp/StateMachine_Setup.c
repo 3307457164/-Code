@@ -7,6 +7,7 @@
 #include "Eeprom.h"
 #include "RcPair.h"
 #include "Wtn6170.h"
+#include "Interlock.h"
 
 /* ---- 菜单项类型 ---- */
 #define SETUP_ITEM_NUM    0
@@ -16,6 +17,7 @@
 #define SETUP_ITEM_TURN  4
 #define SETUP_ITEM_JOG   5
 #define SETUP_ITEM_LIMIT 6
+#define SETUP_ITEM_INTERLOCK 7
 
 /* ---- 编辑子界面类型 ---- */
 #define SETUP_EDIT_NONE   0    /* 暂未实现 */
@@ -43,6 +45,7 @@ static const SetupItem_t code g_setup_menu[] = {
     {"下缓行距离",   "DnSlowDist",   SETUP_ITEM_NUM, SETUP_EDIT_DIST},
     {"遥控配对",     "RemotePair",   SETUP_ITEM_LEARN, SETUP_EDIT_NONE},
     {"语言切换",     "Language",     SETUP_ITEM_LANG, SETUP_EDIT_NONE},
+    {"互锁设置",     "Interlock",    SETUP_ITEM_INTERLOCK, SETUP_EDIT_NONE},
     {"恢复出厂",     "Reset",        SETUP_ITEM_RESET, SETUP_EDIT_NONE},
 };
 
@@ -72,6 +75,7 @@ static const SetupItem_t code g_setup_menu[] = {
 #define SETUP_MODE_TURN  5
 #define SETUP_MODE_JOG   6
 #define SETUP_MODE_LIMIT 7
+#define SETUP_MODE_INTERLOCK 8
 #define SETUP_SAVE_TICKS 125    /* "保存"停留约 1s（125 x 8ms） */
 
 /* ---- 当前状态 ---- */
@@ -104,6 +108,7 @@ static u8    g_pend_slow_up_dist = DEFAULT_SLOW_DIST;
 static u8    g_pend_slow_dn_dist = DEFAULT_SLOW_DIST;
 static u8    g_pend_run_spd      = DEFAULT_RUN_SPD;
 static u8    g_pend_motor_rev;
+static u8    g_pend_interlock_enabled;
 static u16   g_pend_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 static u16   g_edit_angle_shown; /* 上次上屏的当前角度(0.1度)，变了才刷 */
 
@@ -217,6 +222,7 @@ void Setup_Init(void)
     g_pend_slow_dn_dist = g_slow_dn_dist;
     g_pend_run_spd      = g_run_spd;
     g_pend_motor_rev    = g_motor_rev;
+    g_pend_interlock_enabled = Interlock_GetEnabled();
     g_pend_door_height_cm = g_door_height_cm;
 
     g_setup_jog_dir  = 0;
@@ -623,6 +629,7 @@ static void Setup_ApplyEditToPending(void)
 static void Setup_CommitPending(void)
 {
     Param_SetMotorDir(g_pend_motor_rev);
+    Interlock_SetEnabled(g_pend_interlock_enabled);
     g_lim_up = g_pend_lim_up;
     g_lim_dn = g_pend_lim_dn;
     g_slow_up_spd  = g_pend_slow_up_spd;
@@ -746,7 +753,8 @@ void Setup_AnimTick(void)
 
     if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET ||
         g_setup_mode == SETUP_MODE_EXIT || g_setup_mode == SETUP_MODE_TURN ||
-        g_setup_mode == SETUP_MODE_JOG || g_setup_mode == SETUP_MODE_LIMIT)
+        g_setup_mode == SETUP_MODE_JOG || g_setup_mode == SETUP_MODE_LIMIT ||
+        g_setup_mode == SETUP_MODE_INTERLOCK)
         return;
 
     if (g_save_show)
@@ -799,6 +807,43 @@ static void Setup_DrawTurn(void)
         OLED_ShowString(40, 32, (char *)"Up:FWD", OLED_8X16);
         OLED_ShowString(40, 48, (char *)"Dn:REV", OLED_8X16);
     }
+    OLED_Update();
+}
+
+static void Setup_DrawInterlock(void)
+{
+    const char *status;
+    const char *on_text;
+    const char *off_text;
+    u8 w, x;
+
+    OLED_Clear();
+    if (g_lang_cn)
+    {
+        status   = g_pend_interlock_enabled ? "互锁状态:开启" : "互锁状态:关闭";
+        on_text  = "开启互锁";
+        off_text = "关闭互锁";
+    }
+    else
+    {
+        status   = g_pend_interlock_enabled ? "Interlock:ON" : "Interlock:OFF";
+        on_text  = "Interlock ON";
+        off_text = "Interlock OFF";
+    }
+
+    w = Setup_TextWidth(status);
+    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+    OLED_ShowString(x, 0, (char *)status, OLED_8X16);
+
+    w = Setup_TextWidth(on_text);
+    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+    OLED_ShowString(x, 16, (char *)on_text, OLED_8X16);
+
+    w = Setup_TextWidth(off_text);
+    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
+    OLED_ShowString(x, 32, (char *)off_text, OLED_8X16);
+
+    OLED_ReverseArea(0, g_pend_interlock_enabled ? 16 : 32, 128, SETUP_ROW_H);
     OLED_Update();
 }
 
@@ -876,6 +921,13 @@ static void Setup_RecordLimit(u8 up)
 AppState_t Setup_OnKeyUp(void)
 {
     u8 idx;
+    if (g_setup_mode == SETUP_MODE_INTERLOCK)
+    {
+        g_pend_interlock_enabled = 1;
+        Setup_DrawInterlock();
+        return STATE_SETUP;
+    }
+
     if (g_setup_mode == SETUP_MODE_TURN)
     {
         g_pend_motor_rev = 0;
@@ -886,7 +938,8 @@ AppState_t Setup_OnKeyUp(void)
 
     if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET ||
         g_setup_mode == SETUP_MODE_EXIT || g_setup_mode == SETUP_MODE_TURN ||
-        g_setup_mode == SETUP_MODE_JOG || g_setup_mode == SETUP_MODE_LIMIT)
+        g_setup_mode == SETUP_MODE_JOG || g_setup_mode == SETUP_MODE_LIMIT ||
+        g_setup_mode == SETUP_MODE_INTERLOCK)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
@@ -906,6 +959,13 @@ AppState_t Setup_OnKeyUp(void)
 AppState_t Setup_OnKeyDown(void)
 {
     u8 idx;
+    if (g_setup_mode == SETUP_MODE_INTERLOCK)
+    {
+        g_pend_interlock_enabled = 0;
+        Setup_DrawInterlock();
+        return STATE_SETUP;
+    }
+
     if (g_setup_mode == SETUP_MODE_TURN)
     {
         g_pend_motor_rev = 1;
@@ -916,7 +976,8 @@ AppState_t Setup_OnKeyDown(void)
 
     if (g_setup_mode == SETUP_MODE_LANG || g_setup_mode == SETUP_MODE_RESET ||
         g_setup_mode == SETUP_MODE_EXIT || g_setup_mode == SETUP_MODE_TURN ||
-        g_setup_mode == SETUP_MODE_JOG || g_setup_mode == SETUP_MODE_LIMIT)
+        g_setup_mode == SETUP_MODE_JOG || g_setup_mode == SETUP_MODE_LIMIT ||
+        g_setup_mode == SETUP_MODE_INTERLOCK)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT)
@@ -937,7 +998,7 @@ AppState_t Setup_OnKeyDown(void)
 AppState_t Setup_OnKeyUpLong(void)
 {
     if (g_setup_mode == SETUP_MODE_RESET || g_setup_mode == SETUP_MODE_EXIT ||
-        g_setup_mode == SETUP_MODE_TURN)
+        g_setup_mode == SETUP_MODE_TURN || g_setup_mode == SETUP_MODE_INTERLOCK)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT &&
@@ -951,7 +1012,7 @@ AppState_t Setup_OnKeyUpLong(void)
 AppState_t Setup_OnKeyDownLong(void)
 {
     if (g_setup_mode == SETUP_MODE_RESET || g_setup_mode == SETUP_MODE_EXIT ||
-        g_setup_mode == SETUP_MODE_TURN)
+        g_setup_mode == SETUP_MODE_TURN || g_setup_mode == SETUP_MODE_INTERLOCK)
         return STATE_SETUP;
 
     if (g_setup_mode == SETUP_MODE_EDIT &&
@@ -965,6 +1026,12 @@ AppState_t Setup_OnKeyDownLong(void)
 AppState_t Setup_OnConfirm(void)
 {
     const SetupItem_t *item;
+
+    if (g_setup_mode == SETUP_MODE_INTERLOCK)
+    {
+        Setup_DrawInterlock();
+        return STATE_SETUP;
+    }
 
     if (g_save_show)   /* 保存提示期间忽略确认键，防止遥控释放补发的短按误进选项 */
         return STATE_SETUP;
@@ -1006,6 +1073,13 @@ AppState_t Setup_OnConfirm(void)
     {
         g_setup_mode = SETUP_MODE_TURN;
         Setup_DrawTurn();
+        return STATE_SETUP;
+    }
+
+    if (item->type == SETUP_ITEM_INTERLOCK)
+    {
+        g_setup_mode = SETUP_MODE_INTERLOCK;
+        Setup_DrawInterlock();
         return STATE_SETUP;
     }
 
@@ -1064,6 +1138,7 @@ static u8 Setup_HasPending(void)
 {
     if (g_pend_door_height_cm != g_door_height_cm) return 1;
     if (g_pend_motor_rev != g_motor_rev) return 1;
+    if (g_pend_interlock_enabled != Interlock_GetEnabled()) return 1;
     if (g_pend_run_spd != g_run_spd) return 1;
     if (g_pend_slow_up_spd != g_slow_up_spd) return 1;
     if (g_pend_slow_dn_spd != g_slow_dn_spd) return 1;
@@ -1139,6 +1214,13 @@ AppState_t Setup_OnBack(void)
         return STATE_SETUP;
     }
 
+    if (g_setup_mode == SETUP_MODE_INTERLOCK)
+    {
+        g_setup_mode = SETUP_MODE_MENU;
+        Setup_ShowMenu();
+        return STATE_SETUP;
+    }
+
     if (g_setup_mode == SETUP_MODE_RESET)
     {
         g_setup_mode = SETUP_MODE_MENU;
@@ -1176,6 +1258,8 @@ AppState_t Setup_JogUp(void)
 
     if (g_setup_mode == SETUP_MODE_JOG)
     {
+        if (!Interlock_CanOpen())
+            return STATE_SETUP;
         if (g_setup_jog_dir)
             return STATE_SETUP;
         g_setup_jog_dir = 1;
@@ -1252,6 +1336,9 @@ AppState_t Setup_JogStop(void)
  */
 AppState_t Setup_OnSaveLong(void)
 {
+    if (g_setup_mode == SETUP_MODE_INTERLOCK)
+        g_setup_mode = SETUP_MODE_MENU;
+
     if (g_setup_mode == SETUP_MODE_RESET)
     {
         Setup_ResetFactory();

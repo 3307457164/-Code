@@ -5,6 +5,7 @@
 
 #include "ISR.h"
 #include "EmergencyStop.h"
+#include "ExternalInput.h"
 
 void ISR_Init(void)
 {
@@ -35,6 +36,7 @@ void Timer3_ISR_Handler(void) interrupt TMR3_VECTOR
     static u8 key_div;
     g_tick++;
     EmergencyStop_Poll1ms();
+    ExternalInput_Poll1ms();
     if (++key_div >= 10)          /* 每 10ms 扫一次按键 */
     {
         key_div = 0;

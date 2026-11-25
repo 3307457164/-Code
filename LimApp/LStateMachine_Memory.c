@@ -1,4 +1,5 @@
 #include "LStateMachine_Memory.h"
+#include "Interlock.h"
 #include "Debug.h"
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Running.h"
@@ -173,6 +174,9 @@ static void LMemory_DrawAtLimit(void)
 static void LMemory_Start(u8 dir)
 {
     u16 st;
+
+    if (dir == LSM_RUN_OPEN && !Interlock_CanOpen())
+        return;
 
     if (g_mem_done_tick)
         return;

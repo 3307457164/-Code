@@ -3,6 +3,7 @@
 #include "OLED.h"
 #include "Motor.h"
 #include "LimitOutput.h"
+#include "Interlock.h"
 #include "Param.h"
 #include "SysTick.h"
 #include <stdio.h>
@@ -416,6 +417,8 @@ static LSM_State_t LRunning_Command(u8 dir)
 
     if (!Param_LicenseUnlocked())
         return LSM_STATE_RUNNING;
+    if (dir == LSM_RUN_OPEN && !Interlock_CanOpen())
+        return LSM_STATE_WORK;
 
     LimitOutput_GetState(&limits[0], &limits[1]);
     if (limits[dir >> 1])

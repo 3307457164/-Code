@@ -4,6 +4,8 @@
 #include "EmergencyStop.h"
 #include "Key.h"
 #include "OLED.h"
+#include "ExternalInput.h"
+#include "Interlock.h"
 
 #define ESTOP_TITLE_CN  "紧急停止"
 #define ESTOP_HOLD_CN   "长按确认"
@@ -213,6 +215,45 @@ static void Logic_ShowLicenseLocked(void)
     OLED_Update();
 }
 
+static void Logic_ProcessExternalInput(void)
+{
+    Logic_StatusSnapshot_t st;
+    u16 event = EVENT_NONE;
+
+    if (!ExternalInput_TakeTrigger())
+        return;
+    if (EmergencyStop_IsLatched() || g_emergency_stopped ||
+        !Param_LicenseUnlocked())
+        return;
+
+    Logic_GetStatusSnapshot(&st);
+    if (st.state == LOGIC_STATE_RUNNING)
+    {
+        if (st.direction == 1)
+            event = EVENT_DOWN_PRESS;
+        else if (st.direction == 2)
+            event = EVENT_UP_PRESS;
+    }
+    else if (st.state == LOGIC_STATE_WORK)
+    {
+        if (st.upper_limit && !st.lower_limit)
+            event = EVENT_DOWN_PRESS;
+        else if (st.lower_limit && !st.upper_limit)
+            event = EVENT_UP_PRESS;
+    }
+
+    if (event != EVENT_NONE)
+        (void)EnQueue(&event_queue, (u8)event);
+}
+
+static void Logic_UpdateInterlock(void)
+{
+    u8 lower;
+
+    LimitOutput_GetState(0, &lower);
+    Interlock_Update((Logic_IsWork() && lower) ? 1 : 0);
+}
+
 /**
  * @brief 根据当前控制模式初始化对应 App
  */
@@ -234,8 +275,11 @@ void Logic_Init(void)
  */
 void Logic_Run(void)
 {
+    Logic_ProcessExternalInput();
+
     if (EmergencyStop_IsLatched() || g_emergency_stopped)
     {
+        Interlock_Update(0);
         Logic_EmergencyRun();
         return;
     }
@@ -249,6 +293,7 @@ void Logic_Run(void)
             g_license_screen_shown = 1;
             Logic_ShowLicenseLocked();
         }
+        Logic_UpdateInterlock();
         return;
     }
 
@@ -262,6 +307,7 @@ void Logic_Run(void)
     }
 
     g_app_run[g_control_mode]();
+    Logic_UpdateInterlock();
 }
 
 /**
@@ -428,6 +474,8 @@ u8 Logic_CanStartDirection(u8 dir)
     if (EmergencyStop_IsLatched() || g_emergency_stopped)
         return 0;
     if (!Param_LicenseUnlocked())
+        return 0;
+    if (dir == 1 && !Interlock_CanOpen())
         return 0;
     if (Logic_IsWork())
         return 1;

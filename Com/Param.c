@@ -10,6 +10,7 @@
 #define PARAM_SIZE     46
 #define PARAM_MAGIC0   0x5A
 #define PARAM_MAGIC1   0xA5
+#define PARAM_FLAG_INTERLOCK_OFF 0x10
 
 /* b[19] 高 2 位：编码器上下限位已标定标记（低 1 位仍是 g_boot_flag） */
 #define PARAM_FLAG_LIM_UP  0x40   /* bit6：上限位角度已设过 */
@@ -29,6 +30,7 @@ u16 g_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
 
 u8 g_control_mode = CONTROL_ENCODER;
 u8 g_boot_flag    = 0;
+u8 g_interlock_enabled = 1;
 u8 g_motor_rev    = 0;   /* 1=反向安装(左装) */
 u8 g_enc_lim_up_set = 0;  /* 编码器上限位角度已设过（持久化） */
 u8 g_enc_lim_dn_set = 0;  /* 编码器下限位角度已设过（持久化） */
@@ -147,7 +149,8 @@ static void Param_ToBuf(u8 *b)
     b[19] = (u8)(g_boot_flag |
                  (g_enc_lim_up_set ? PARAM_FLAG_LIM_UP : 0) |
                  (g_enc_lim_dn_set ? PARAM_FLAG_LIM_DN : 0) |
-                 (g_license_unlocked ? 0 : PARAM_FLAG_LOCK));
+                 (g_license_unlocked ? 0 : PARAM_FLAG_LOCK) |
+                 (g_interlock_enabled ? 0 : PARAM_FLAG_INTERLOCK_OFF));
 
     b[20] = (u8)g_limit_door_height_cm;
     b[21] = (u8)(g_limit_door_height_cm >> 8);
@@ -212,6 +215,7 @@ void Param_Load(void)
         g_enc_lim_up_set = 0;
         g_enc_lim_dn_set = 0;
         g_license_unlocked = 1;
+        g_interlock_enabled = 1;
 
         g_limit_door_height_cm = DEFAULT_DOOR_HEIGHT_CM;
         g_limit_slow_up_cm     = DEFAULT_SLOW_DIST;
@@ -254,6 +258,7 @@ void Param_Load(void)
     g_enc_lim_up_set  = (b[19] & PARAM_FLAG_LIM_UP) ? 1 : 0;
     g_enc_lim_dn_set  = (b[19] & PARAM_FLAG_LIM_DN) ? 1 : 0;
     g_license_unlocked = (b[19] & PARAM_FLAG_LOCK) ? 0 : 1;
+    g_interlock_enabled = (b[19] & PARAM_FLAG_INTERLOCK_OFF) ? 0 : 1;
 
     g_limit_door_height_cm = (u16)b[20] | ((u16)b[21] << 8);
     g_limit_slow_up_cm     = (u16)b[22] | ((u16)b[23] << 8);

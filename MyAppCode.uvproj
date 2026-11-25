@@ -551,6 +551,16 @@
               <FileType>1</FileType>
               <FilePath>.\Int\EmergencyStop.c</FilePath>
             </File>
+            <File>
+              <FileName>ExternalInput.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\ExternalInput.c</FilePath>
+            </File>
+            <File>
+              <FileName>Interlock.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Int\Interlock.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

@@ -1,4 +1,5 @@
 #include "LStateMachine_Jog.h"
+#include "Interlock.h"
 #include "LStateMachine_Setup.h"
 #include "LStateMachine_Running.h"
 #include "Debug.h"
@@ -199,6 +200,8 @@ static void LJog_TryStart(u8 dir)
     u8 active;
 
     if (s_move_dir != LJOG_MOVE_STOP || !s_read_ok)
+        return;
+    if (dir == LJOG_MOVE_UP && !Interlock_CanOpen())
         return;
 
     active = (dir == LJOG_MOVE_UP) ? s_up_active : s_dn_active;

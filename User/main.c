@@ -21,6 +21,8 @@
 #include "Cloud.h"
 #include "FS_DTU.h"
 #include "EmergencyStop.h"
+#include "ExternalInput.h"
+#include "Interlock.h"
 
 static u16 g_key_tick;
 
@@ -55,6 +57,8 @@ void main()
     RcPair_Load();   /* 上电读配对表进 RAM */
     Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
     EmergencyStop_Init();
+    ExternalInput_Init();
+    Interlock_Init();
 #if APP_LOG_ENABLE || TRACE_ENABLE
     Debug_Init();
 #endif

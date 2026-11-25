@@ -13,6 +13,7 @@
 #include "OLED.h"
 #include "Param.h"
 #include "Wtn6170.h"
+#include "Interlock.h"
 #include "SysTick.h"
 #include <stdio.h>
 
@@ -136,6 +137,8 @@ AppState_t Running_StartOpen(void)
 
     if (!Param_LicenseUnlocked())
         return STATE_RUNNING;
+    if (!Interlock_CanOpen())
+        return SM_GetState();
 
     if (g_pos_run_act)
     {

@@ -4,6 +4,8 @@
 #include "Type_def.h"
 #include "Debug.h"
 
+extern u8 g_interlock_enabled;
+
 /* 首启/校验失败默认值（按实际行程改，首次保存后覆盖） */
 #define DEFAULT_LIM_UP   90.0f
 #define DEFAULT_LIM_DN    0.1f
