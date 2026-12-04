@@ -22,6 +22,8 @@
 #define REG_TARGET_POSITION  0x10
 #define REG_TELEM_START      0x14
 #define REG_TELEM_LEN        16
+#define REG_TELEM_TEMP       0x34
+#define REG_TELEM_TEMP_LEN   4
 #define REG_CUR_POSITION     0x30
 
 /* ----限位开关开关状态在寄存器中的位---- */
@@ -41,6 +43,7 @@ typedef struct
     float output_power;   /* 输出功率，单位 W */
     float iq;             /* 转矩电流，单位 A */
     float vbus;           /* 直流母线电压，单位 V */
+    float ntc_temp;       /* NTC 温度，单位 °C */
 } Motor_Telemetry_t;
 
 /* ---- 响应超时 (ms) ---- */

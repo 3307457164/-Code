@@ -376,7 +376,7 @@ static void Cloud_BuildTelemetryArg(char *out,
 
     if (!valid)
     {
-        (void)strcpy(out, "V=NA;I=NA;P=NA");
+        (void)strcpy(out, "V=NA;I=NA;P=NA;T=NA");
         return;
     }
 
@@ -384,9 +384,11 @@ static void Cloud_BuildTelemetryArg(char *out,
         !Cloud_AppendChar(out, &pos, ';') ||
         !Cloud_AppendFloatField(out, &pos, "I", telem->iq, 2) ||
         !Cloud_AppendChar(out, &pos, ';') ||
-        !Cloud_AppendFloatField(out, &pos, "P", telem->output_power, 1))
+        !Cloud_AppendFloatField(out, &pos, "P", telem->output_power, 1) ||
+        !Cloud_AppendChar(out, &pos, ';') ||
+        !Cloud_AppendFloatField(out, &pos, "T", telem->ntc_temp, 1))
     {
-        (void)strcpy(out, "V=NA;I=NA;P=NA");
+        (void)strcpy(out, "V=NA;I=NA;P=NA;T=NA");
         return;
     }
 
@@ -780,6 +782,9 @@ void Cloud_Init(void)
     s_cfg_tick = 0;
     Logic_GetStatusSnapshot(&st);
     (void)strcpy(s_last_status, Cloud_StatusName(&st));
+    s_status_req = 1;
+    s_status_req_force = 1;
+    s_status_req_tick = SysTick_GetTick();
     (void)Logic_TakeCloudResult();
 }
 

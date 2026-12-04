@@ -51,6 +51,7 @@ static u8  g_async_act;
 static u8  g_async_phase;        /* 0=等排空，1=等应答 */
 static u8  g_async_reg;
 static u8  g_async_len;
+static u8  g_telem_step;
 static u16 g_async_tick;
 static u16 g_last_write_tick;
 static u16 g_async_rx_cnt;
@@ -539,10 +540,11 @@ u8 Motor_AsyncPollStatus(u16 *status)
 
 /**
  * @brief 启动一次诊断数据块读取
- * @note  连续读取 0x14~0x23：输出功率、Iq、Id、母线电压
+ * @note  先读 0x14~0x23，再单独读取 0x34 的 NTC 温度
  */
 u8 Motor_AsyncReadTelemetry(void)
 {
+    g_telem_step = 0;
     return Motor_AsyncStart(REG_TELEM_START, REG_TELEM_LEN);
 }
 
@@ -558,12 +560,26 @@ u8 Motor_AsyncPollTelemetry(Motor_Telemetry_t *telem)
     if (telem == 0)
         return 0;
 
-    if (!Motor_AsyncPoll(REG_TELEM_START, dat))
+    if (g_telem_step == 0)
+    {
+        if (!Motor_AsyncPoll(REG_TELEM_START, dat))
+            return 0;
+
+        telem->output_power = Motor_LittleToFloat(dat + 0);
+        telem->iq           = Motor_LittleToFloat(dat + 4);
+        telem->vbus         = Motor_LittleToFloat(dat + 12);
+
+        if (!Motor_AsyncStart(REG_TELEM_TEMP, REG_TELEM_TEMP_LEN))
+            return 0;
+        g_telem_step = 1;
+        return 0;
+    }
+
+    if (!Motor_AsyncPoll(REG_TELEM_TEMP, dat))
         return 0;
 
-    telem->output_power = Motor_LittleToFloat(dat + 0);
-    telem->iq           = Motor_LittleToFloat(dat + 4);
-    telem->vbus         = Motor_LittleToFloat(dat + 12);
+    telem->ntc_temp = Motor_LittleToFloat(dat);
+    g_telem_step = 0;
     return 1;
 }
 
