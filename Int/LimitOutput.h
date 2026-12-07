@@ -28,4 +28,6 @@ void LimitOutput_Update(u8 upper_active, u8 lower_active);
  */
 void LimitOutput_GetState(u8 *upper_active, u8 *lower_active);
 
+void LimitOutput_SetLamp(u8 active);
+
 #endif

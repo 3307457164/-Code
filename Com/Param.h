@@ -12,7 +12,7 @@ extern u8 g_interlock_enabled;
 #define DEFAULT_SLOW_SPD  30     /* 上/下缓行速度默认 (Hz) */
 #define DEFAULT_SLOW_DIST 20     /* 上/下缓行距离默认 (cm) */
 #define DEFAULT_RUN_SPD   60     /* 整体运行速度默认 (Hz) */
-#define DEFAULT_LIM_CAL_SPD  40    /* 限位模式行程标定速度默认 (Hz) */
+#define DEFAULT_LIM_CAL_SPD  50    /* 限位模式行程标定速度默认 (Hz) */
 #define DEFAULT_DOOR_HEIGHT_CM  300   /* 门高默认值 (cm) */
 
 #define CONTROL_ENCODER  0 /* 出厂选择编码器模式 */ 

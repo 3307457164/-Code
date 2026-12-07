@@ -93,7 +93,7 @@ u8 Param_LimCalibrated(void)
     return (g_enc_lim_up_set && g_enc_lim_dn_set) ? 1 : 0;
 }
 /**
- * @brief Set motor direction and invalidate old travel calibration.
+ * @brief 设置电机方向，并使原有行程标定失效
  */
 void Param_SetMotorDir(u8 rev)
 {

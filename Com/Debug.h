@@ -11,12 +11,12 @@
 #include "STC8G_H_NVIC.h"
 #include "STC8G_H_Delay.h"
 
-/* APP log master switch: 1=keep all APP_LOG output, 0=remove at compile time */
+/* APP 日志总开关：1=保留全部 APP_LOG 输出，0=编译时删除 */
 #ifndef APP_LOG_ENABLE 
 #define APP_LOG_ENABLE 0
 #endif
 
-/* Lightweight source tracing: prints trigger source and motor start/stop. */
+/* 轻量级来源跟踪：输出触发来源和电机启停标记 */
 #ifndef TRACE_ENABLE
 #define TRACE_ENABLE 1
 #endif

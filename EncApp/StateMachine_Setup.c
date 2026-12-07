@@ -647,7 +647,7 @@ static void Setup_CommitPending(void)
     g_pend_motor_rev = g_motor_rev;
 }
 /**
- * @brief Edit sub-page heartbeat for height and wheel values.
+ * @brief 门高和滚轮编辑子页面的周期处理
  */
 static void Setup_EditTick(void)
 {

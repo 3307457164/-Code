@@ -44,6 +44,9 @@ void Interlock_Update(u8 door_closed)
 
 void Interlock_SetEnabled(u8 enabled)
 {
+    if (enabled && !s_enabled)
+        s_door_closed = 0;
+
     s_enabled = enabled ? 1 : 0;
     g_interlock_enabled = s_enabled;
     Interlock_Update(s_door_closed);

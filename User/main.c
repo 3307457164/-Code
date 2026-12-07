@@ -1,28 +1,23 @@
 #include "STC8H.h"
+#include "SysTick.h"
 #include "Debug.h"
-#include <stdio.h>
 #include "Key.h"
 #include "OLED.h"
 #include "wl531.h"
 #include "Wtn6170.h"
 #include "Motor.h"
-#include "SysTick.h"
-#include "StateMachine.h"
-#include "StateMachine_Setup.h"
-#include "StateMachine_Work.h"
-#include "StateMachine_Learn.h"     
 #include "RcPair.h"        
-#include "Param.h"    
-#include "Camera.h"
-#include "ModeSelect.h"
-#include "LStateMachine.h"
-#include "LStateMachine_Running.h"
-#include "Logic.h"
-#include "Cloud.h"
+#include "Param.h"  
 #include "FS_DTU.h"
+#include "Cloud.h"
 #include "EmergencyStop.h"
 #include "ExternalInput.h"
 #include "Interlock.h"
+#include "ModeSelect.h"
+#include "StateMachine.h"
+#include "LStateMachine.h"
+#include "Logic.h"
+
 
 static u16 g_key_tick;
 
@@ -47,35 +42,34 @@ static AppEvent_t MapKeyToEvent(u8 key)
 }
 
 /*@处理云端命令并映射为应用事件*/
-/* Cloud command handling is implemented in User/Cloud.c. */
+/* 云端命令处理位于 User/Cloud.c */
 u8 dev_addr = 0;
 void main()
 {
     EAXSFR();
     g_key_tick = 0;
     SysTick_Init();
-    RcPair_Load();   /* 上电读配对表进 RAM */
-    Param_Load();//把EEPROM里保存的卷闸门参数赋值给变量
-    EmergencyStop_Init();
-    ExternalInput_Init();
-    Interlock_Init();
+    RcPair_Load();           // 上电读配对表进 RAM //
+    Param_Load();            //把EEPROM里保存的卷闸门参数赋值给变量
+    EmergencyStop_Init();		 //急停按键初始化
+    ExternalInput_Init();		 //外部输入端子初始化
+    Interlock_Init();				 //互锁端子初始化
 #if APP_LOG_ENABLE || TRACE_ENABLE
     Debug_Init();
 #endif
-    OLED_Init();
-		OLED_ShowLogo();
-    Wl531_Init();
-    Wtn6170_Init();
-    Key_Init();
-    Motor_Init();
-    //Camera_Init(CameraObstacle);
-		OLED_BootAnimation();
-    FS_DTU_Init();
-    LRunning_PositionReset();
+    OLED_Init();							//屏幕初始化
+		OLED_ShowLogo();					//显示logo
+    Wl531_Init();							//无线解码初始化			
+    Wtn6170_Init();						//语音初始化
+    Key_Init();								//按键初始化	
+    Motor_Init();							//电机通信串口初始化
+		OLED_BootAnimation();			//加载动画
+    FS_DTU_Init();						//4G模块初始化	
+    LRunning_PositionReset();	
     EA = 1;
-    ModeSelect_Start();
-    Logic_Init();            
-    Cloud_Init();
+    ModeSelect_Start();				//如果初次开机会进入出厂设置
+    Logic_Init();            	//初始化状态机
+    Cloud_Init();							//初始化4G模块应用层
     APP_LOG(printf("Init Succes\r\n"));
         /* 读设备地址 */
     if (Motor_GetDeviceAddr(&dev_addr))APP_LOG(printf("addr=%02bX\r\n", dev_addr));

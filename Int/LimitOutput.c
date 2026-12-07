@@ -9,6 +9,7 @@
 
 #define LIMIT_OUT_UPPER_PIN  GPIO_Pin_3   /* P2.3 */
 #define LIMIT_OUT_LOWER_PIN  GPIO_Pin_2   /* P2.2 */
+#define LIMIT_OUT_LAMP_PIN   GPIO_Pin_1   /* P2.1 */
 
 static u8 s_upper_active;
 static u8 s_lower_active;
@@ -20,9 +21,11 @@ void LimitOutput_Init(void)
 {
     P2_MODE_OUT_PP(LIMIT_OUT_UPPER_PIN);
     P2_MODE_OUT_PP(LIMIT_OUT_LOWER_PIN);
+    P2_MODE_OUT_PP(LIMIT_OUT_LAMP_PIN);
 
     P23 = 0;
     P22 = 0;
+    P21 = 0;
     s_upper_active = 0;
     s_lower_active = 0;
 }
@@ -36,6 +39,11 @@ void LimitOutput_Update(u8 upper_active, u8 lower_active)
     s_lower_active = lower_active ? 1 : 0;
     P23 = upper_active ? 1 : 0;
     P22 = lower_active ? 1 : 0;
+}
+
+void LimitOutput_SetLamp(u8 active)
+{
+    P21 = active ? 1 : 0;
 }
 
 void LimitOutput_GetState(u8 *upper_active, u8 *lower_active)

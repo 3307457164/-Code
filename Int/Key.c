@@ -32,12 +32,12 @@ static u8      g_dual_up_done;   /* 上+返回已触发 */
 static u8      g_dual_dn_done;   /* 下+返回已触发 */
 
 /**
- * @brief  Queue a physical key event from the Timer3 ISR.
+ * @brief  从 Timer3 中断提交物理按键事件
  *
- * @param  ev Key event to enqueue.
+ * @param  ev 需要入队的按键事件
  *
- * @note   This function must only be called by Key_Scan_10ms().
- * @note   It has a separate call frame from Key_PushRemote().
+ * @note   只能由 Key_Scan_10ms() 调用。
+ * @note   与 Key_PushRemote() 使用独立的调用路径。
  */
 static void Key_PushPhysical(u8 ev)
 {
@@ -59,12 +59,12 @@ static void Key_PushPhysical(u8 ev)
 }
 
 /**
- * @brief  Queue a remote key event from the main context.
+ * @brief  从主循环提交遥控按键事件
  *
- * @param  ev Key event to enqueue.
+ * @param  ev 需要入队的按键事件
  *
- * @note   This function is called directly by Wl531_Key_Scan_10ms().
- * @note   It has a separate call frame from Key_PushPhysical().
+ * @note   由 Wl531_Key_Scan_10ms() 直接调用。
+ * @note   与 Key_PushPhysical() 使用独立的调用路径。
  */
 void Key_PushRemote(u8 ev)
 {

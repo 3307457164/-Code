@@ -103,7 +103,7 @@ static float Running_CalcRampDeg(void)
     return ramp;
 }
 /**
- * @brief Reset Running state at power-up.
+ * @brief 上电时复位 Running 状态
  */
 void Running_Reset(void)
 {

@@ -11,6 +11,7 @@
 #include "Debug.h"
 #include "STC8G_H_Delay.h"
 #include "SysTick.h"
+#include "LimitOutput.h"
 #include <stdio.h>
 
 extern u8 g_motor_rev;   /* 1=反向安装(左装) */
@@ -296,6 +297,7 @@ void Motor_Stop(void)
     u8 buf[8];
     float cur = 0.0f;
 
+    LimitOutput_SetLamp(0);
     Motor_GetPosition(&cur);
 
     Motor_FloatToLittle(buf + 0, 0.0f);
@@ -314,6 +316,7 @@ void Motor_StopAt(float target_deg)
 {
     u8 buf[8];
 
+    LimitOutput_SetLamp(0);
     Motor_FloatToLittle(buf + 0, 0.0f);
     Motor_FloatToLittle(buf + 4, target_deg);
 
@@ -329,6 +332,7 @@ u8 Motor_RunToPos(float speed_hz, float pos_deg)
 {
     u8 buf[8];
 
+    LimitOutput_SetLamp((speed_hz > 0.0f) ? 1 : 0);
     Motor_SetMode(MODE_POSITION);
     delay_ms(50);
 
@@ -350,6 +354,7 @@ void Motor_UpdateTarget(float speed_hz, float pos_deg)
 {
     u8 buf[8];
 
+    LimitOutput_SetLamp((speed_hz > 0.0f) ? 1 : 0);
     Motor_FloatToLittle(buf + 0, Motor_DirSpd(speed_hz));
     Motor_FloatToLittle(buf + 4, pos_deg);
 
@@ -375,7 +380,7 @@ u8 Motor_GetPosition(float *pos)
 }
 
 
-/* Start one asynchronous register read. */
+/* 启动一次异步寄存器读取。 */
 static u8 Motor_AsyncStart(u8 reg, u8 len)
 {
     if (g_async_act || g_freq_jog_act)
@@ -392,28 +397,28 @@ static u8 Motor_AsyncStart(u8 reg, u8 len)
 }
 
 
-/* Start asynchronous position read. */
+/* 启动异步位置读取。 */
 u8 Motor_AsyncReadPos(void)
 {
     return Motor_AsyncStart(REG_CUR_POSITION, 4);
 }
 
 
-/* Start asynchronous limit-status read. */
+/* 启动异步限位状态读取。 */
 u8 Motor_AsyncReadStatus(void)
 {
     return Motor_AsyncStart(REG_RUN_STATUS, 2);
 }
 
 
-/* Return nonzero while an asynchronous read is active. */
+/* 异步读取进行中时返回非零。 */
 u8 Motor_AsyncBusy(void)
 {
     return g_async_act;
 }
 
 
-/* Advance one asynchronous register read. */
+/* 推进一步异步寄存器读取。 */
 static u8 Motor_AsyncPoll(u8 reg, u8 *dat)
 {
     u8 frame[4], crc, rx_crc;
@@ -509,7 +514,7 @@ static u8 Motor_AsyncPoll(u8 reg, u8 *dat)
 }
 
 
-/* Complete an asynchronous position read. */
+/* 完成一次异步位置读取。 */
 u8 Motor_AsyncPollPos(float *pos)
 {
     u8 dat[4];
@@ -524,7 +529,7 @@ u8 Motor_AsyncPollPos(float *pos)
 }
 
 
-/* Complete an asynchronous limit-status read. */
+/* 完成一次异步限位状态读取。 */
 u8 Motor_AsyncPollStatus(u16 *status)
 {
     u8 dat[2];
@@ -625,6 +630,7 @@ void Motor_RunFreq(float freq_hz)
     u8 mode = MODE_FREQ;   /* 频率模式 */
     u8 buf[4];
 
+    LimitOutput_SetLamp((freq_hz > 0.0f) ? 1 : 0);
     TRACE_LOG(debug_trace2('M', '+'));
     g_motor_mode = MODE_FREQ;
     /* 切到频率模式 */
@@ -642,10 +648,11 @@ void Motor_RunFreq(float freq_hz)
 }
 
 /**
- * @brief Start non-blocking frequency jog.
+ * @brief 启动非阻塞频率点动
  */
 void Motor_FreqJogStart(float freq_hz)
 {
+    LimitOutput_SetLamp((freq_hz > 0.0f) ? 1 : 0);
     g_async_act = 0;
     g_async_phase = 0;
     g_motor_mode = MODE_FREQ;
@@ -656,7 +663,7 @@ void Motor_FreqJogStart(float freq_hz)
 }
 
 /**
- * @brief Cancel pending frequency jog commands.
+ * @brief 取消尚未完成的频率点动命令
  */
 void Motor_FreqJogCancel(void)
 {
@@ -665,7 +672,7 @@ void Motor_FreqJogCancel(void)
 }
 
 /**
- * @brief Advance non-blocking frequency jog commands.
+ * @brief 推进非阻塞频率点动命令
  */
 void Motor_FreqJogPoll(void)
 {
@@ -713,6 +720,7 @@ void Motor_StopFreq(void)
 {
     u8 zero[4];
 
+    LimitOutput_SetLamp(0);
     TRACE_LOG(debug_trace2('M', '-'));
     /* 只把频率写 0，不切模式 0，让 VFD 自己抱闸 */
     Motor_FloatToLittle(zero, 0.0f);
@@ -723,7 +731,7 @@ void Motor_StopFreq(void)
 }
 
 /**
- * @brief Stop the motor using its most recently selected control mode.
+ * @brief 使用最近一次控制模式停止电机
  */
 void Motor_EmergencyStop(void)
 {
