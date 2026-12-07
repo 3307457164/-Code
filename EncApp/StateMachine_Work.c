@@ -49,25 +49,12 @@ static void Work_DrawMain(void)
 /* ---- 判断当前角度是否在上下限位行程内（支持跨 0/360 的限位） ---- */
 static u8 Work_AngleInRange(float ang)
 {
-    float up = g_lim_up;
-    float dn = g_lim_dn;
+    float up = Param_AngleView(g_lim_up);
+    float dn = Param_AngleView(g_lim_dn);
     float tol = WORK_RANGE_TOL_DEG;
     float dist, travel;
 
-    while (up >= 360.0f) up -= 360.0f;
-    while (up < 0.0f)    up += 360.0f;
-    while (dn >= 360.0f) dn -= 360.0f;
-    while (dn < 0.0f)    dn += 360.0f;
-
-    /* 反向安装：把角度与限位镜像到正向安装坐标系，判定逻辑统一 */
-    if (g_motor_rev)
-    {
-        up  = 360.0f - up;
-        dn  = 360.0f - dn;
-        ang = 360.0f - ang;
-    }
-    while (ang >= 360.0f) ang -= 360.0f;
-    while (ang < 0.0f)    ang += 360.0f;
+    ang = Param_AngleView(ang);
 
     /* 行程 = 从下限沿角度增大方向到上限的弧长 */
     travel = up - dn;

@@ -23,7 +23,7 @@
 #define REG_TELEM_START      0x14
 #define REG_TELEM_LEN        16
 #define REG_TELEM_TEMP       0x34
-#define REG_TELEM_TEMP_LEN   4
+#define REG_TELEM_TEMP_LEN   2
 #define REG_CUR_POSITION     0x30
 
 /* ----限位开关开关状态在寄存器中的位---- */

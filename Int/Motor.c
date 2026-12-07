@@ -556,6 +556,9 @@ u8 Motor_AsyncReadTelemetry(void)
 u8 Motor_AsyncPollTelemetry(Motor_Telemetry_t *telem)
 {
     u8 dat[REG_TELEM_LEN];
+    u16 half;
+    u16 exp;
+    u32 bits;
 
     if (telem == 0)
         return 0;
@@ -578,7 +581,19 @@ u8 Motor_AsyncPollTelemetry(Motor_Telemetry_t *telem)
     if (!Motor_AsyncPoll(REG_TELEM_TEMP, dat))
         return 0;
 
-    telem->ntc_temp = Motor_LittleToFloat(dat);
+    half = (u16)dat[0] | ((u16)dat[1] << 8);
+    exp = (u16)((half >> 10) & 0x1F);
+    bits = ((u32)(half & 0x8000) << 16) |
+           ((u32)(half & 0x03FF) << 13);
+
+    if (exp == 0)
+        bits = (u32)(half & 0x8000) << 16;
+    else if (exp == 31)
+        bits |= (u32)0xFF << 23;
+    else
+        bits |= (u32)(exp + 112) << 23;
+
+    telem->ntc_temp = *((float *)&bits);
     g_telem_step = 0;
     return 1;
 }
