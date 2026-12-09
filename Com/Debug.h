@@ -18,7 +18,7 @@
 
 /* 轻量级来源跟踪：输出触发来源和电机启停标记 */
 #ifndef TRACE_ENABLE
-#define TRACE_ENABLE 1
+#define TRACE_ENABLE 0
 #endif
 
 #if APP_LOG_ENABLE

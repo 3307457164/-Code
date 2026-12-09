@@ -17,7 +17,7 @@
 /* ---- 虚拟键参数（10ms 扫描） ---- */
 #define RC_RELEASE_US   400000    /* 无新帧 400ms 判松开（必须大于码流组间隔上限，遥控按住偶发超 150ms 会被误判松开→点动启停） */
 #define RC_SHORT_US     100000    /* 短按判定：无新帧 100ms 出 SHORT（导航/滚轮快速响应；按住断流连发也走这里，确认键除外） */
-#define RC_LEARN_DEDUP_US 150000  /* 学习模式按住去重 150ms（7d9ffdb 配对调试成功的参数）：若用 RC_RELEASE_US(400ms) 会把按住重复帧全滤掉，长按累计永远到不了 3s */
+#define RC_LEARN_DEDUP_US 10000   /* 学习模式去重：10ms 内的重复帧视为同一帧。 */
 #define RC_CONFIRM_US   500000u   /* 同一个已配对码需在 500ms 内连续出现至少 2 帧 */
 #define RC_KEY_CONFIRM  3         /* 确认键序号（唯一支持长按的键） */
 #define RC_REPEAT_START_US   380000   /* 上下键按住 380ms 后开始重复 */
@@ -41,9 +41,7 @@ static u32 volatile         g_buf;        /* 24bit 码缓冲 */
 static u8                   g_bit_count;  /* 已收位数 */
 static u8 volatile          g_done;       /* 1=一帧解完待取 */
 static u8                   g_prev_level; /* 上次电平 */
-static u8                   g_first_edge; /* 是否收到过首边沿 */
-static u8                   g_bit_pending; /* 已收到位高电平，等待低电平校验 */
-static u8                   g_high_long;   /* 当前位高电平是否为长脉冲 */
+static u8                   g_high_ticks; /* 当前位的高电平宽度 */
 static u16                  g_rc_frame_tick;      /* 最近有效帧的 tick（50us） */
 static u8                   g_rc_pressed;          /* 虚拟键：有键按住 */
 static u8                   g_rc_key;              /* 按住键序号 0..3 */
@@ -60,7 +58,7 @@ static u8                   g_rc_recent_count;     /* 已保存的候选数量 0~2 */
     g_state = WL531_STATE_IDLE; \
     g_bit_count = 0; \
     g_buf = 0; \
-    g_bit_pending = 0; \
+    g_high_ticks = 0; \
 } while (0)
 
 /**
@@ -101,10 +99,9 @@ void Wl531_Init(void)
     g_buf           = 0;
     g_bit_count     = 0;
     g_done          = 0;
-    g_prev_level    = 1;
-    g_first_edge    = 0;
-    g_bit_pending   = 0;
-    g_high_long     = 0;
+    g_prev_level    = (P3 & WL531_LEVEL_PIN) ? 1 : 0;
+    g_last_tick     = g_tick;
+    g_high_ticks   = 0;
     g_rc_frame_tick = 0;
     g_rc_pressed    = 0;
     g_rc_key        = 0;
@@ -118,13 +115,15 @@ void Wl531_Init(void)
 }
 
 /**
- * @brief 50us 轮询：电平边沿测宽 -> 同步头/数据位解码
+ * @brief 50us 轮询入口：自适应解码 EV1527 同步头和 24 位长短码
+ * @note  不依赖固定 T，按每一位高、低脉宽比例判位。
  */
 #pragma OPTIMIZE(8, SPEED)
 void Wl531_Poll_50us(void)
 {
     u8  level;
     u16 width;
+    u8  bval;
 
     g_tick++;
     level = (P3 & WL531_LEVEL_PIN) ? 1 : 0;
@@ -132,29 +131,23 @@ void Wl531_Poll_50us(void)
     if (level != g_prev_level) {
         g_prev_level = level;
 
-        if (!g_first_edge) {
-            g_first_edge = 1;
-            g_last_tick  = g_tick;
-            return;
-        }
-
         width = Wl531_TickDelta(g_tick, g_last_tick);
         g_last_tick = g_tick;
 
         switch (g_state) {
 
         case WL531_STATE_IDLE:
+            /* EV1527 同步头是明显长低电平，随后回到高电平。 */
             if (level == 1 &&
                 width >= (WL531_SYNC_MIN_US / 50) &&
                 width <= (WL531_SYNC_MAX_US / 50)) {
-                g_state     = WL531_STATE_SYNC;   
-                g_buf       = 0;
-                g_bit_count = 0;
-                g_bit_pending = 0;
+                g_state      = WL531_STATE_DATA;
+                g_buf        = 0;
+                g_bit_count  = 0;
+                g_high_ticks = 0;
             }
             break;
 
-        case WL531_STATE_SYNC:
         case WL531_STATE_DATA:
             if (level == 0) {
                 if (width < (WL531_PULSE_MIN_US / 50) ||
@@ -162,27 +155,34 @@ void Wl531_Poll_50us(void)
                     WL531_ABORT_FRAME();
                     break;
                 }
-                g_high_long = (width >= (WL531_BIT_THRESH_US / 50)) ? 1 : 0;
-                if (width >= (WL531_BIT_THRESH_US / 50))
-                    g_buf |= ((u32)1 << g_bit_count);
-                g_bit_count++;
-                g_bit_pending = 1;
+                g_high_ticks = (u8)width;
             }
             else {
-                if (!g_bit_pending ||
+                if (g_high_ticks == 0 ||
                     width < (WL531_PULSE_MIN_US / 50) ||
-                    width > (WL531_PULSE_MAX_US / 50) ||
-                    ((width >= (WL531_BIT_THRESH_US / 50)) ? 1 : 0) == g_high_long) {
+                    width > (WL531_PULSE_MAX_US / 50)) {
                     WL531_ABORT_FRAME();
                     break;
                 }
-                g_bit_pending = 0;
+
+                /* 标准 EV1527 为 1T:3T 或 3T:1T，按约 1.5 倍比例判位。 */
+                if (((u16)g_high_ticks * 2u) > ((u16)width * 3u))
+                    bval = 1;
+                else if (((u16)width * 2u) > ((u16)g_high_ticks * 3u))
+                    bval = 0;
+                else {
+                    WL531_ABORT_FRAME();
+                    break;
+                }
+
+                if (bval)
+                    g_buf |= ((u32)1 << g_bit_count);
+                g_bit_count++;
+                g_high_ticks = 0;
+
                 if (g_bit_count >= WL531_CODE_BITS) {
                     g_state = WL531_STATE_DONE;
                     g_done  = 1;
-                }
-                else {
-                    g_state = WL531_STATE_DATA;
                 }
             }
             break;
@@ -196,10 +196,9 @@ void Wl531_Poll_50us(void)
         }
     }
 
-    if (g_state != WL531_STATE_IDLE) {
-        if (Wl531_TickDelta(g_tick, g_last_tick) >= (WL531_TIMEOUT_US / 50)) {
-            WL531_ABORT_FRAME();
-        }
+    if (g_state == WL531_STATE_DATA &&
+        Wl531_TickDelta(g_tick, g_last_tick) >= (WL531_TIMEOUT_US / 50)) {
+        WL531_ABORT_FRAME();
     }
 }
 #pragma OPTIMIZE(8, SIZE)
@@ -277,7 +276,8 @@ Wl531_Result Wl531_GetLearnCode(void)
         u16 now = g_tick;
 
         /* 按住去重：距上一有效帧 <150ms 视为同一次按住的重复帧，丢弃 */
-        if (Wl531_TickDelta(now, g_rc_frame_tick) >= (RC_LEARN_DEDUP_US / 50))
+        if (g_buf != 0 &&
+            Wl531_TickDelta(now, g_rc_frame_tick) >= (RC_LEARN_DEDUP_US / 50))
         {
             result.value    = g_buf;
             result.valid    = 1;
@@ -302,8 +302,7 @@ void Wl531_SetLearnMode(u8 on)
     g_state         = WL531_STATE_IDLE;
     g_bit_count     = 0;
     g_buf           = 0;
-    g_bit_pending   = 0;
-    g_high_long     = 0;
+    g_high_ticks   = 0;
     g_rc_pressed    = 0;
     g_rc_key        = 0;
     g_rc_press_tick = 0;
@@ -403,7 +402,6 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_long_done  = 0;
         g_rc_short_done = 0;
         g_rc_last_repeat = 0;
-        TRACE_LOG(debug_trace2('R', (u8)('0' + key)));
         Key_PushRemote(g_rc_press_evt[key]);
     }
     else if (key == g_rc_key)
@@ -426,7 +424,6 @@ void Wl531_Key_Scan_10ms(void)
         g_rc_long_done  = 0;
         g_rc_short_done = 0;
         g_rc_last_repeat = 0;
-        TRACE_LOG(debug_trace2('R', (u8)('0' + key)));
         Key_PushRemote(g_rc_press_evt[key]);
     }
 }

@@ -47,7 +47,7 @@ static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* "RC" */
 
 #define LEARN_MSG_TICK         125   /* 提示停留约 1s（8ms x 125） */
 #define LEARN_TIMEOUT_TICK     3750  /* 学习等待 30s（8ms x 3750） */
-#define LEARN_HOLD_TIME_TICK    340   /* 长按确认时长约 2.7s（8ms x 340），界面提示按 3 秒 */
+#define LEARN_HOLD_TIME_TICK    150   /* 相同码累计约 1.2s 后确认配对。 */
 #define LEARN_HOLD_MAX_GAP      75    /* 同码帧最大间隔 600ms（8ms x 75），兼容发送较慢的遥控器 */
 #define LEARN_HOLD_MIN_FRAMES   4     /* 长按期间至少收到 4 帧同值码才算有效 */
 

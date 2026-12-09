@@ -19,14 +19,13 @@
 #define WL531_LEVEL_PORT     GPIO_P3
 #define WL531_LEVEL_PIN      GPIO_Pin_3
 
-/* ---- 解码参数（1T / 24MHz, 50us/tick） ---- */
-#define WL531_SYNC_MIN_US    4000
-#define WL531_SYNC_MAX_US    12000
-#define WL531_BIT_THRESH_US  660
-#define WL531_PULSE_MIN_US   150
-#define WL531_PULSE_MAX_US   1800
-#define WL531_TIMEOUT_US     20000
-#define WL531_CODE_BITS      24
+/* ---- EV1527 自适应脉宽解码（Timer0 50us 采样） ---- */
+#define WL531_SYNC_MIN_US       1500
+#define WL531_SYNC_MAX_US       40000
+#define WL531_PULSE_MIN_US      50
+#define WL531_PULSE_MAX_US      10000
+#define WL531_TIMEOUT_US        150000
+#define WL531_CODE_BITS         24
 
 /* ---- 解码状态 ---- */
 typedef enum {
@@ -58,7 +57,7 @@ void Wl531_Init(void);
 Wl531_Result Wl531_GetCode(void);
 
 /**
- * @brief 50us 中断轮询入口（由 Timer0 ISR 调用）
+ * @brief 50us 中断轮询入口，执行 EV1527 自适应解码
  */
 void Wl531_Poll_50us(void);
 
