@@ -133,14 +133,23 @@ u8 RcPair_Add(u32 up, u32 dn, u32 stop, u32 ok)
  */
 void RcPair_Remove(u8 idx)
 {
-    if (idx >= RC_PAIR_MAX)
-        return;
-    if (g_rc_slot[idx].valid == 1)
+    u8 i;
+    u8 seen = 0;
+
+    for (i = 0; i < RC_PAIR_MAX; i++)
     {
-        g_rc_slot[idx].valid = 0;
-        if (g_rc_count > 0)
-            g_rc_count--;
-        Rc_Save();
+        if (g_rc_slot[i].valid != 1)
+            continue;
+
+        if (seen == idx)
+        {
+            g_rc_slot[i].valid = 0;
+            if (g_rc_count > 0)
+                g_rc_count--;
+            Rc_Save();
+            return;
+        }
+        seen++;
     }
 }
 
