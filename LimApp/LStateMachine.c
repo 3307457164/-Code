@@ -92,6 +92,8 @@ const LSM_TransItem_t code g_lsm_trans[] = {
     {LSM_STATE_RUNNING, EVENT_BACK,     LRunning_OnReturn},
     {LSM_STATE_RUNNING, EVENT_RUN_COMPLETE,   LRunning_OnComplete},
     {LSM_STATE_RUNNING, EVENT_CLOUD_STOP, LRunning_OnCloudStop},
+    {LSM_STATE_RUNNING, EVENT_CLOUD_OPEN,  LRunning_ResumeOpen},
+    {LSM_STATE_RUNNING, EVENT_CLOUD_CLOSE, LRunning_ResumeClose},
 
     {LSM_STATE_MEMORY, EVENT_UP,          LMemory_OnKeyUp},
     {LSM_STATE_MEMORY, EVENT_DOWN,        LMemory_OnKeyDown},

@@ -84,6 +84,8 @@ const TransItem_t code g_trans_table[] = {
     {STATE_RUNNING, EVENT_UP_PRESS,     Running_StartOpen},
     {STATE_RUNNING, EVENT_DOWN_PRESS,   Running_StartClose},
     {STATE_RUNNING, EVENT_CLOUD_STOP,    Running_OnCloudStop},
+    {STATE_RUNNING, EVENT_CLOUD_OPEN,    Running_StartOpen},
+    {STATE_RUNNING, EVENT_CLOUD_CLOSE,   Running_StartClose},
 
     /* ©¤©¤©¤©¤ Setup Ì¬ ©¤©¤©¤©¤ */
     {STATE_SETUP,   EVENT_UP,           Setup_OnKeyUp},
