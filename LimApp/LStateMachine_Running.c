@@ -6,6 +6,7 @@
 #include "Interlock.h"
 #include "Param.h"
 #include "SysTick.h"
+#include "Wtn6170.h"
 #include <stdio.h>
 
 extern u8 g_lang_cn;
@@ -439,6 +440,11 @@ static LSM_State_t LRunning_Command(u8 dir)
         g_slow_done = 0;
     }
 
+    if (dir == LSM_RUN_OPEN)
+        Wtn6170_PlayLang(VOICE_OPEN_DOOR, VOICE_OPEN_DOOR_EN);
+    else
+        Wtn6170_PlayLang(VOICE_CLOSE_DOOR, VOICE_CLOSE_DOOR_EN);
+
     Motor_RunFreq((dir == LSM_RUN_OPEN) ? (float)speed : -(float)speed);
     g_run_last_tick  = SysTick_GetTick();
     g_run_elapsed_ms = 0;
@@ -519,6 +525,7 @@ LSM_State_t LRunning_OnReturn(void)
     {
         g_rev_pend = 0;
         g_run_paused = 1;
+        Wtn6170_PlayLang(VOICE_STOP, VOICE_STOP_EN);
         LRunning_DrawStop();
         return LSM_STATE_RUNNING;
     }
@@ -528,6 +535,7 @@ LSM_State_t LRunning_OnReturn(void)
         Motor_StopFreq();
         LRunning_PositionStop();
         g_run_paused = 1;
+        Wtn6170_PlayLang(VOICE_STOP, VOICE_STOP_EN);
         LRunning_DrawStop();
         return LSM_STATE_RUNNING;
     }
@@ -540,6 +548,7 @@ LSM_State_t LRunning_OnCloudStop(void)
     LRunning_PositionStop();
     g_rev_pend = 0;
     g_run_paused = 1;
+    Wtn6170_PlayLang(VOICE_STOP, VOICE_STOP_EN);
     return LSM_STATE_WORK;
 }
 

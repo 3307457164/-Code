@@ -7,6 +7,7 @@
 #include "Eeprom.h"
 #include "RcPair.h"
 #include "Interlock.h"
+#include "SetupUI.h"
 
 extern u8 g_lang_cn;
 
@@ -101,8 +102,6 @@ static u8   g_spd_off;
 static u8   g_spd_act;
 static int8 g_spd_pending;
 static int8 g_spd_dir;
-static char g_spd_str[6];
-static u8 xdata g_txt_bmp[80];
 
 /* ---- 门高编辑状态 ---- */
 static u16 g_height_val;
@@ -119,27 +118,6 @@ static const char *LSetup_ItemName(u8 idx)
 /**
  * @brief 计算 OLED 文本宽度：中文 16px，ASCII 8px。
  */
-static u8 LSetup_TextWidth(const char *str)
-{
-    u8 w = 0;
-    u8 c;
-
-    while (*str)
-    {
-        c = (u8)*str;
-        if (c >= 0xA1)
-        {
-            w += 16;
-            str += 2;
-        }
-        else
-        {
-            w += 8;
-            str++;
-        }
-    }
-    return w;
-}
 
 static void LSetup_DrawMenu(void)
 {
@@ -155,7 +133,7 @@ static void LSetup_DrawMenu(void)
         if (idx >= LSETUP_ITEM_SIZE)
             break;
         y = LSETUP_LIST_Y + i * LSETUP_ROW_H;
-        w = LSetup_TextWidth((char *)LSetup_ItemName(idx));
+        w = SetupUI_TextWidth((char *)LSetup_ItemName(idx));
         x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
         OLED_ShowString(x, y, (char *)LSetup_ItemName(idx), OLED_8X16);
     }
@@ -178,152 +156,20 @@ static void LSetup_DrawSave(void)
 /**
  * @brief 画语言切换子界面
  */
-static void LSetup_DrawLang(void)
-{
-    OLED_Clear();
-    if (g_lang_cn)
-    {
-        OLED_ShowString(0, 16, (char *)"按确认键切换英文", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"OK to switch EN", OLED_8X16);
-    }
-    else
-    {
-        OLED_ShowString(0, 16, (char *)"按确认键切换中文", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"OK to switch CN", OLED_8X16);
-    }
-    OLED_Update();
-}
 
 /**
  * @brief 数值转字符串 "50Hz" / "30cm"
  */
-static void LSetup_DrawTurn(void)
-{
-    OLED_Clear();
-    if (g_lang_cn)
-    {
-        OLED_ShowString(16, 0, (char *)"切换电机转向", OLED_8X16);
-        OLED_ShowString(48, 16, (char *)(g_pend_motor_rev ? "逆转" : "顺转"), OLED_8X16);
-        OLED_ShowString(28, 32, (char *)"上键:顺转", OLED_8X16);
-        OLED_ShowString(28, 48, (char *)"下键:逆转", OLED_8X16);
-    }
-    else
-    {
-        OLED_ShowString(20, 0, (char *)"Turn Switch", OLED_8X16);
-        OLED_ShowString(52, 16, (char *)(g_pend_motor_rev ? "REV" : "FWD"), OLED_8X16);
-        OLED_ShowString(40, 32, (char *)"Up:FWD", OLED_8X16);
-        OLED_ShowString(40, 48, (char *)"Dn:REV", OLED_8X16);
-    }
-    OLED_Update();
-}
 
-static void LSetup_DrawInterlock(void)
-{
-    const char *status;
-    const char *on_text;
-    const char *off_text;
-    u8 w, x;
 
-    OLED_Clear();
-    if (g_lang_cn)
-    {
-        status   = g_pend_interlock_enabled ? "互锁状态:开启" : "互锁状态:关闭";
-        on_text  = "开启互锁";
-        off_text = "关闭互锁";
-    }
-    else
-    {
-        status   = g_pend_interlock_enabled ? "Interlock:ON" : "Interlock:OFF";
-        on_text  = "Interlock ON";
-        off_text = "Interlock OFF";
-    }
-
-    w = LSetup_TextWidth(status);
-    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
-    OLED_ShowString(x, 0, (char *)status, OLED_8X16);
-
-    w = LSetup_TextWidth(on_text);
-    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
-    OLED_ShowString(x, 16, (char *)on_text, OLED_8X16);
-
-    w = LSetup_TextWidth(off_text);
-    x = (w >= 128) ? 0 : (u8)((128 - w) / 2);
-    OLED_ShowString(x, 32, (char *)off_text, OLED_8X16);
-
-    OLED_ReverseArea(0, g_pend_interlock_enabled ? 16 : 32, 128, LSETUP_ROW_H);
-    OLED_Update();
-}
-
-static void LSpeedToStr(u8 v)
-{
-    u8 i = 0;
-
-    if (v >= 100)
-    {
-        g_spd_str[i++] = '1';
-        v %= 100;
-        g_spd_str[i++] = (char)('0' + v / 10);
-        v %= 10;
-    }
-    else if (v >= 10)
-    {
-        g_spd_str[i++] = (char)('0' + v / 10);
-        v %= 10;
-    }
-    g_spd_str[i++] = (char)('0' + v);
-
-    if (g_edit_unit)
-    {
-        g_spd_str[i++] = 'c';
-        g_spd_str[i++] = 'm';
-    }
-    else
-    {
-        g_spd_str[i++] = 'H';
-        g_spd_str[i++] = 'z';
-    }
-    g_spd_str[i] = 0;
-}
 
 /**
  * @brief 字符串转 40x16 位图
  */
-static void LTextToBmp(const char *str, u8 inv)
-{
-    u8 col, p, i, c;
-
-    for (col = 0; col < 5; col++)
-    {
-        c = (u8)str[col];
-        if (c == 0 || c < ' ' || c > '~') c = ' ';
-        for (p = 0; p < 2; p++)
-            for (i = 0; i < 8; i++)
-                g_txt_bmp[p * 40 + col * 8 + i] = inv ?
-                    (u8)~OLED_F8x16[c - ' '][i + p * 8] :
-                    OLED_F8x16[c - ' '][i + p * 8];
-    }
-}
 
 /**
  * @brief 带裁剪的位图绘制
  */
-static void LDrawTextClip(u8 x, int16 yy, u8 w, u8 h)
-{
-    int16 ty;
-    u8    i, j;
-
-    for (j = 0; j < h; j++)
-    {
-        ty = yy + j;
-        if (ty < 0 || ty > 63)
-            continue;
-        for (i = 0; i < w; i++)
-        {
-            if (g_txt_bmp[(j >> 3) * w + i] & (1 << (j & 7)))
-                OLED_DrawPoint(x + i, (u8)ty);
-        }
-    }
-}
 
 /**
  * @brief 滚轮静态界面
@@ -342,9 +188,9 @@ static void LSpeed_Draw(void)
             continue;
         idx = (u8)(g_spd_index + r);
         yy  = 24 + r * 16;
-        LSpeedToStr(g_edit_tbl[idx]);
-        LTextToBmp(g_spd_str, (r == 0) ? 1 : 0);
-        LDrawTextClip(44, yy, 40, 16);
+        SetupUI_SpeedToStr(g_edit_tbl[idx], g_edit_unit);
+        SetupUI_TextToBmp(SetupUI_SpdStr, (r == 0) ? 1 : 0);
+        SetupUI_DrawTextClip(44, yy, 40, 16);
     }
     OLED_UpdateArea(40, 8, 48, 56);
 }
@@ -359,25 +205,25 @@ static void LSpeed_DrawRoll(void)
 
     OLED_ClearArea(40, 8, 48, 56);
 
-    LSpeedToStr(g_edit_tbl[g_spd_target]);
-    LTextToBmp(g_spd_str, 1);
-    LDrawTextClip(44, 24, 40, 16);
+    SetupUI_SpeedToStr(g_edit_tbl[g_spd_target], g_edit_unit);
+    SetupUI_TextToBmp(SetupUI_SpdStr, 1);
+    SetupUI_DrawTextClip(44, 24, 40, 16);
 
     yy = 24 - (int16)g_spd_off * g_spd_dir;
     if (yy + 16 > 8 && yy < 56)
     {
-        LSpeedToStr(g_edit_tbl[g_spd_index]);
-        LTextToBmp(g_spd_str, 0);
-        LDrawTextClip(44, yy, 40, 16);
+        SetupUI_SpeedToStr(g_edit_tbl[g_spd_index], g_edit_unit);
+        SetupUI_TextToBmp(SetupUI_SpdStr, 0);
+        SetupUI_DrawTextClip(44, yy, 40, 16);
     }
 
     idx = g_spd_target;
     yy  = 24 + (int16)(16 - g_spd_off) * g_spd_dir;
     if (yy + 16 > 8 && yy < 56)
     {
-        LSpeedToStr(g_edit_tbl[idx]);
-        LTextToBmp(g_spd_str, 0);
-        LDrawTextClip(44, yy, 40, 16);
+        SetupUI_SpeedToStr(g_edit_tbl[idx], g_edit_unit);
+        SetupUI_TextToBmp(SetupUI_SpdStr, 0);
+        SetupUI_DrawTextClip(44, yy, 40, 16);
     }
 
     OLED_UpdateArea(40, 8, 48, 56);
@@ -512,14 +358,6 @@ static void LHeight_Init(void)
 /**
  * @brief 画门高编辑界面
  */
-static void LHeight_Draw(void)
-{
-    OLED_Clear();
-    OLED_ShowString(0, 0, (char *)(g_lang_cn ? "门高:" : "DoorH:"), OLED_8X16);
-    OLED_ShowNum(44, 24, g_height_val, 3, OLED_8X16);
-    OLED_ShowString(68, 24, "cm", OLED_8X16);
-    OLED_Update();
-}
 
 /**
  * @brief 门高步进
@@ -659,7 +497,7 @@ static void LSetup_EnterEdit(void)
     if (g_edit_type == LSETUP_EDIT_HEIGHT)
     {
         LHeight_Init();
-        LHeight_Draw();
+        SetupUI_DrawHeight(g_height_val);
     }
     else if (g_edit_type == LSETUP_EDIT_SPEED ||
              g_edit_type == LSETUP_EDIT_DIST)
@@ -749,31 +587,10 @@ void LSetup_SetTravelCalibration(u8 up, u32 total_ms, u8 freq)
 /**
  * @brief 画恢复出厂确认界面
  */
-static void LSetup_DrawReset(void)
-{
-    OLED_Clear();
-    if (g_lang_cn)
-    {
-        OLED_ShowString(0, 16, (char *)"确认恢复出厂", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"长按确认执行", OLED_8X16);
-    }
-    else
-    {
-        OLED_ShowString(0, 16, (char *)"Factory reset?", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"Hold OK / Back", OLED_8X16);
-    }
-    OLED_Update();
-}
 
 /**
  * @brief 执行恢复出厂：清参数区和遥控配对区，然后软件复位
  */
-static void LSetup_ResetFactory(void)
-{
-    Eeprom_EraseSector(EEPROM_ADDR_PARAM);   /* 电机参数扇区 1 */
-    RcPair_Clear();                          /* 遥控配对扇区 0 */
-    Eeprom_SoftReset();                      /* 重启进首次模式选择 */
-}
 
 static u8 LSetup_HasPending(void)
 {
@@ -789,23 +606,6 @@ static u8 LSetup_HasPending(void)
     return 0;
 }
 
-static void LSetup_DrawExitPrompt(void)
-{
-    OLED_Clear();
-    if (g_lang_cn)
-    {
-        OLED_ShowString(0, 16, (char *)"有修改未保存", OLED_8X16);
-        OLED_ShowString(0, 32, (char *)"长按确认保存", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"返回键直接退出", OLED_8X16);
-    }
-    else
-    {
-        OLED_ShowString(0, 16, (char *)"Unsaved changes", OLED_8X16);
-        OLED_ShowString(0, 32, (char *)"Hold OK to save", OLED_8X16);
-        OLED_ShowString(0, 48, (char *)"Back: discard", OLED_8X16);
-    }
-    OLED_Update();
-}
 /**
  * @brief 设置界面心跳：保存提示倒计时 + 滚轮动画
  */
@@ -841,14 +641,14 @@ LSM_State_t LSetup_OnKeyUp(void)
     if (g_lsetup_interlock)
     {
         g_pend_interlock_enabled = 1;
-        LSetup_DrawInterlock();
+        SetupUI_DrawInterlock(g_pend_interlock_enabled);
         return LSM_STATE_SETUP;
     }
 
     if (g_lsetup_turn)
     {
         g_pend_motor_rev = 0;
-        LSetup_DrawTurn();
+        SetupUI_DrawTurn(g_pend_motor_rev);
         return LSM_STATE_SETUP;
     }
 
@@ -876,14 +676,14 @@ LSM_State_t LSetup_OnKeyDown(void)
     if (g_lsetup_interlock)
     {
         g_pend_interlock_enabled = 0;
-        LSetup_DrawInterlock();
+        SetupUI_DrawInterlock(g_pend_interlock_enabled);
         return LSM_STATE_SETUP;
     }
 
     if (g_lsetup_turn)
     {
         g_pend_motor_rev = 1;
-        LSetup_DrawTurn();
+        SetupUI_DrawTurn(g_pend_motor_rev);
         return LSM_STATE_SETUP;
     }
 
@@ -972,7 +772,7 @@ LSM_State_t LSetup_OnConfirm(void)
 
     if (g_lsetup_interlock)
     {
-        LSetup_DrawInterlock();
+        SetupUI_DrawInterlock(g_pend_interlock_enabled);
         return LSM_STATE_SETUP;
     }
 
@@ -988,7 +788,7 @@ LSM_State_t LSetup_OnConfirm(void)
     if (g_lsetup_lang)
     {
         g_lang_cn = !g_lang_cn;
-        LSetup_DrawLang();
+        SetupUI_DrawLang();
         return LSM_STATE_SETUP;
     }
 
@@ -998,7 +798,7 @@ LSM_State_t LSetup_OnConfirm(void)
     if (item == 1)   /* turn */
     {
         g_lsetup_turn = 1;
-        LSetup_DrawTurn();
+        SetupUI_DrawTurn(g_pend_motor_rev);
         return LSM_STATE_SETUP;
     }
 
@@ -1014,21 +814,21 @@ LSM_State_t LSetup_OnConfirm(void)
     if (item == LSETUP_ITEM_LANG)
     {
         g_lsetup_lang = 1;
-        LSetup_DrawLang();
+        SetupUI_DrawLang();
         return LSM_STATE_SETUP;
     }
 
     if (item == LSETUP_ITEM_INTERLOCK)
     {
         g_lsetup_interlock = 1;
-        LSetup_DrawInterlock();
+        SetupUI_DrawInterlock(g_pend_interlock_enabled);
         return LSM_STATE_SETUP;
     }
 
     if (item == LSETUP_ITEM_RESET)
     {
         g_lsetup_reset = 1;
-        LSetup_DrawReset();
+        SetupUI_DrawReset();
         return LSM_STATE_SETUP;
     }
 
@@ -1049,7 +849,7 @@ LSM_State_t LSetup_OnConfirmLong(void)
 
     if (g_lsetup_reset)
     {
-        LSetup_ResetFactory();
+        SetupUI_ResetFactory();
         return LSM_STATE_SETUP;   /* 实际不会返回 */
     }
 
@@ -1124,7 +924,7 @@ LSM_State_t LSetup_OnBack(void)
     if (LSetup_HasPending())
     {
         g_lsetup_exit = 1;
-        LSetup_DrawExitPrompt();
+        SetupUI_DrawExitPrompt();
         return LSM_STATE_SETUP;
     }
 

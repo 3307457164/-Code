@@ -491,6 +491,11 @@
               <FileType>1</FileType>
               <FilePath>.\Com\Param.c</FilePath>
             </File>
+            <File>
+              <FileName>SetupUI.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Com\SetupUI.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

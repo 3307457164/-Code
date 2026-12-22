@@ -10,6 +10,9 @@
 /* ---- 显存 ---- */
 u8 OLED_Buf[8][128];
 
+/* 裸屏列偏移：0=SSD1306常见，1=当前裸屏，2=SH1106常见 */
+#define OLED_COL_OFFSET 1
+
 /* ========================== 内部辅助 ========================== */
 
 /**
@@ -38,7 +41,7 @@ static void OLED_WriteDataBuf(u8 *dat, u8 len)
  */
 static void OLED_SetPos(u8 page, u8 col)
 {
-    col += 2;
+    col += OLED_COL_OFFSET;
     OLED_WriteCmd(0xB0 | page);
     OLED_WriteCmd(0x10 | (col >> 4));
     OLED_WriteCmd(0x00 | (col & 0x0F));
