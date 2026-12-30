@@ -49,32 +49,35 @@ void main()
     EAXSFR();
     g_key_tick = 0;
     SysTick_Init();
-    RcPair_Load();           // 上电读配对表进 RAM //
-    Param_Load();            //把EEPROM里保存的卷闸门参数赋值给变量
-    EmergencyStop_Init();		 //急停按键初始化
-    ExternalInput_Init();		 //外部输入端子初始化
-    Interlock_Init();				 //互锁端子初始化
+    RcPair_Load();          // 上电读配对表进 RAM
+    Param_Load();           // 读取 EEPROM 中保存的参数
+    EmergencyStop_Init();   // 急停按键初始化
+    ExternalInput_Init();   // 外部输入端子初始化
+    Interlock_Init();       // 互锁端子初始化
 #if APP_LOG_ENABLE || TRACE_ENABLE
     Debug_Init();
 #endif
-    OLED_Init();							//屏幕初始化
-		OLED_ShowLogo();					//显示logo
-    Wl531_Init();							//无线解码初始化			
-    Wtn6170_Init();						//语音初始化
-    Key_Init();								//按键初始化	
-    Motor_Init();							//电机通信串口初始化
-		OLED_BootAnimation();			//加载动画
-    FS_DTU_Init();						//4G模块初始化	
-    LRunning_PositionReset();	
+    OLED_Init();            // 屏幕初始化
+    OLED_ShowLogo();        // 显示 Logo
+    Wl531_Init();           // 无线解码初始化
+    Wtn6170_Init();         // 语音初始化
+    Key_Init();             // 按键初始化
+    Motor_Init();           // 电机通信串口初始化
+    OLED_BootAnimation();   // 加载动画
+    FS_DTU_Init();          // 4G 模块初始化
+    LRunning_PositionReset();
     EA = 1;
-    ModeSelect_Start();				//如果初次开机会进入出厂设置
-    Logic_Init();            	//初始化状态机
-    Cloud_Init();							//初始化4G模块应用层
-    APP_LOG(printf("Init Succes\r\n"));
-        /* 读设备地址 */
-    if (Motor_GetDeviceAddr(&dev_addr))APP_LOG(printf("addr=%02bX\r\n", dev_addr));
-    else  														 APP_LOG(printf("addr=FAIL\r\n"));
-    
+    ModeSelect_Start();     // 初次开机进入出厂设置
+    Logic_Init();           // 初始化状态机
+    Cloud_Init();           // 初始化 4G 模块应用层
+    APP_LOG(printf("Init Success\r\n"));
+
+    /* 读设备地址 */
+    if (Motor_GetDeviceAddr(&dev_addr))
+        APP_LOG(printf("addr=%02bX\r\n", dev_addr));
+    else
+        APP_LOG(printf("addr=FAIL\r\n"));
+
     while (1)
     {
         //公共任务继续放主循环扫 各个模式自己的任务放在各自自己的函数里面跑

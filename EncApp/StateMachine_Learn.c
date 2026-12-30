@@ -18,7 +18,7 @@
 u8 g_learn_external = 0;
 /* "遥控"/"RC" 前缀——用字节数组而非字符串字面量，避开 C51 对含高字节字面量的合并 bug（?SC_0 别名） */
 static char code S_CN_PREF[] = {0xD2,0xA3,0xBF,0xD8,0x00};   /* "遥控"（GB2312） */
-static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* "RC" */
+static char code S_EN_PREF[] = {0x52,0x43,0x00};             /* 英文前缀："RC" */
 
 /* ---- 菜单项 ---- */
 #define LEARN_ITEM_START   0

@@ -1,6 +1,6 @@
 #include "SetupUI.h"
 #include "OLED.h"
-#include "Eeprom.h"
+#include "EEPROM.h"
 #include "RcPair.h"
 
 extern u8 g_lang_cn;

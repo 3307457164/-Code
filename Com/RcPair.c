@@ -7,7 +7,7 @@
  */
 
 #include "RcPair.h"
-#include "Eeprom.h"
+#include "EEPROM.h"
 
 /**
  * @brief 单槽结构：valid=1 有效；每键 3 字节 = 24bit 码（低位在前）

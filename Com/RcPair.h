@@ -22,7 +22,7 @@
  * 0x0002: 有效设备数 1B
  * 0x0004 + i*14: 槽 i（13B 结构 + 1B 补齐），i=0..4，到 0x0048 结束
  * 0x0049~0x01FF: 扇区 0 内空闲
- * 电机参数在扇区 1（0x0200 起，见 Eeprom.h EEPROM_ADDR_PARAM），互不擦除 */
+ * 电机参数在扇区 1（0x0200 起，见 EEPROM.h EEPROM_ADDR_PARAM），互不擦除 */
 #define RC_PAIR_MAGIC0      0xAA
 #define RC_PAIR_MAGIC1      0x55
 #define RC_PAIR_ADDR_MAGIC  0x0000

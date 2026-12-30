@@ -27,7 +27,7 @@
 typedef struct
 {
     u8 mode;            /* CONTROL_ENCODER 或 CONTROL_LIMIT */
-    u8 state;           /* LOGIC_STATE_xxx */
+    u8 state;           /* 逻辑状态编号 */
     u8 emergency;       /* 1=急停已锁存 */
     u8 license_locked;  /* 1=许可锁定 */
     u8 direction;       /* 1=开门，2=关门，0=停止 */

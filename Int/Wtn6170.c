@@ -37,7 +37,7 @@ void Wtn6170_Play(u8 addr)
     WTN_DATA(0);                            /* 起始位: DATA=0 */
     delay_ms(5);
 
-    for (i = 0; i < 8; i++)             /* 8bit 地址, LSB first */
+    for (i = 0; i < 8; i++)             /* 8 位地址，低位在前 */
     {
         if (addr & 0x01)
             WTN_DATA(1);

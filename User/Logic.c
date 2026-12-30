@@ -7,16 +7,6 @@
 #include "ExternalInput.h"
 #include "Interlock.h"
 
-#define ESTOP_TITLE_CN  "紧急停止"
-#define ESTOP_HOLD_CN   "长按确认"
-
-static char code LICENSE_EXPIRED_CN[] = {
-    0xCC,0xE5,0xD1,0xE9,0xD2,0xD1,0xB5,0xBD,0xC6,0xDA,0x00
-};
-static char code CONTACT_DEALER_CN[] = {
-    0xC7,0xEB,0xC1,0xAA,0xCF,0xB5,0xBE,0xAD,0xCF,0xFA,0xC9,0xCC,0x00
-};
-
 static u16 g_pos_tick;
 static u8  g_emergency_stopped;
 static u16 g_emergency_release_tick;
@@ -46,8 +36,8 @@ static void Logic_EmergencyDraw(u8 released)
 
     if (g_lang_cn)
     {
-        OLED_ShowString(32, 32, (char *)ESTOP_TITLE_CN, OLED_8X16);
-        OLED_ShowString(32, 48, (char *)ESTOP_HOLD_CN, OLED_8X16);
+        OLED_ShowString(32, 32, (char *)"紧急停止", OLED_8X16);
+        OLED_ShowString(32, 48, (char *)"长按确认", OLED_8X16);
     }
     else
     {
@@ -186,16 +176,16 @@ static void LimitApp_Run(void)
  * @brief App 初始化函数指针表，下标对应 CONTROL_ENCODER/CONTROL_LIMIT
  */
 const AppInit code g_app_init[] = {
-    EncoderApp_Init,   /* CONTROL_ENCODER */
-    LimitApp_Init,     /* CONTROL_LIMIT   */
+    EncoderApp_Init,   /* 编码器模式 */
+    LimitApp_Init,     /* 限位模式 */
 };
 
 /**
  * @brief App 运行函数指针表，下标对应 CONTROL_ENCODER/CONTROL_LIMIT
  */
 const AppRun code g_app_run[] = {
-    EncoderApp_Run,    /* CONTROL_ENCODER */
-    LimitApp_Run,      /* CONTROL_LIMIT   */
+    EncoderApp_Run,    /* 编码器模式 */
+    LimitApp_Run,      /* 限位模式 */
 };
 
 static void Logic_ShowLicenseLocked(void)
@@ -204,8 +194,8 @@ static void Logic_ShowLicenseLocked(void)
     OLED_ShowImage(48, 0, 32, 32, LicenseLockedIcon);
     if (g_lang_cn)
     {
-        OLED_ShowString(24, 32, LICENSE_EXPIRED_CN, OLED_8X16);
-        OLED_ShowString(16, 48, CONTACT_DEALER_CN, OLED_8X16);
+        OLED_ShowString(24, 32, (char *)"体验已到期", OLED_8X16);
+        OLED_ShowString(16, 48, (char *)"请联系经销商", OLED_8X16);
     }
     else
     {

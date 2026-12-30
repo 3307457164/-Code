@@ -1,5 +1,5 @@
 /**
- * @file    Eeprom.c
+ * @file    EEPROM.c
  * @brief   内置 EEPROM（IAP 数据区）驱动 - STC8H8K64U
  * @note    读=字节读；写=字节编程（1→0）；擦=512字节/扇区。
  *          操作期间关总中断（保存/恢复 EA）。
@@ -8,12 +8,12 @@
  *          写之前必须先擦除所在扇区（Flash 只能 1→0）。
  */
 
-#include "Eeprom.h"
+#include "EEPROM.h"
 #include "STC8H.h"
-#include "Config.h"      /* MAIN_Fosc */
+#include "Config.h"      /* 主频宏 */
 #include "intrins.h"
 
-#define IAP_ENABLE    0x80      /* IAP_CONTR.7 IAPEN */
+#define IAP_ENABLE    0x80      /* IAP_CONTR 第 7 位：IAP 使能 */
 #define IAP_CMD_READ  0x01
 #define IAP_CMD_WRITE 0x02
 #define IAP_CMD_ERASE 0x03

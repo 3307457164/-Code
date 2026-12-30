@@ -4,7 +4,7 @@
 #include "Motor.h"
 #include "Param.h"
 #include "SysTick.h"
-#include "Eeprom.h"
+#include "EEPROM.h"
 #include "RcPair.h"
 #include "Wtn6170.h"
 #include "Interlock.h"
@@ -178,7 +178,7 @@ static void Setup_DrawList(void)
     g_hl_active = 0;
     OLED_ReverseArea(0, g_hl_y, 128, SETUP_ROW_H);   /* 反色 = 选中 */
     OLED_DrawRect(SETUP_BAR_X, g_hl_y, SETUP_BAR_W, SETUP_ROW_H, OLED_FILLED);  /* 右侧滑块 */
-    OLED_Update();   /* full refresh, include title row */
+    OLED_Update();   /* 整页刷新，包含标题行 */
 }
 
 /* 进入 Setup */
@@ -187,7 +187,7 @@ void Setup_Init(void)
     g_setup_mode = SETUP_MODE_MENU;
     g_menu_index = 0;
     g_lang_snap  = g_lang_cn;
-    g_hl_active  = 0;    /* no animation */
+    g_hl_active  = 0;    /* 无动画 */
     /* xdata 静态变量上电是垃圾值（大模式），这里显式清零 */
     g_edit_real        = 0.0f;
     g_edit_valid       = 0;
@@ -392,7 +392,7 @@ static void Setup_WheelInit(u8 edit)
             val = g_pend_slow_dn_dist;
         }
     }
-    else /* SETUP_EDIT_SPEED */
+    else /* 速度编辑 */
     {
         g_edit_tbl     = g_tbl_speed;
         g_edit_tbl_max = SPD_MAX_INDEX;

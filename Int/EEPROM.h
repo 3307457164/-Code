@@ -1,5 +1,5 @@
 /**
- * @file    Eeprom.h
+ * @file    EEPROM.h
  * @brief   内置 EEPROM（IAP 数据区）驱动 - 头文件
  * @note    分区规划：扇区 0 = 遥控配对表（RcPair），扇区 1 = 电机参数预留。
  *          ISP 里"设置用户 EEPROM 大小"需 ≥ 1K（2 扇区）。

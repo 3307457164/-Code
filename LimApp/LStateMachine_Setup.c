@@ -4,7 +4,7 @@
 #include "LStateMachine_Jog.h"
 #include "OLED.h"
 #include "Param.h"
-#include "Eeprom.h"
+#include "EEPROM.h"
 #include "RcPair.h"
 #include "Interlock.h"
 #include "SetupUI.h"
@@ -795,7 +795,7 @@ LSM_State_t LSetup_OnConfirm(void)
     if (g_lsetup_mode == 1)
         return LSM_STATE_SETUP;   /* 编辑中确认不动作，和编码器一致 */
 
-    if (item == 1)   /* turn */
+    if (item == 1)   /* 切换转向 */
     {
         g_lsetup_turn = 1;
         SetupUI_DrawTurn(g_pend_motor_rev);

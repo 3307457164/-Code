@@ -224,7 +224,7 @@ static u16 LRunning_CalcRampCm(u32 total_ms, u8 cal_freq, u8 slow_spd)
     if (g_limit_run_spd == 0 || slow_spd == 0 || slow_spd >= g_limit_run_spd)
         return 0;
 
-    /* D = H * (Frun + Fslow) * 1000 / (2 * Tcal_ms * Fcal) */
+    /* Î»ÒÆ¹«Ê½£ºD = H * (Frun + Fslow) * 1000 / (2 * Tcal_ms * Fcal) */
     num = (u32)g_limit_door_height_cm *
           ((u32)g_limit_run_spd + (u32)slow_spd) * 1000u;
     den = 2u * total_ms * (u32)cal_freq;

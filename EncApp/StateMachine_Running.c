@@ -42,7 +42,7 @@ static float g_pos_range_deg;     /* 有效行程角度 */
 static u16   g_pos_percent_x10;   /* 门体开度百分比 x10 */
 static u16   g_pos_sample_tick;   /* 上一次位置采样时刻 */
 static u8    g_pos_speed_cnt;     /* 有效速度采样次数 */
-static u8    g_slow_switched;     /* 1=already switched to slow */
+static u8    g_slow_switched;     /* 1=已切换到缓行 */
 
 /* ---- 运行中反向：先停机等稳再换向 ---- */
 static u8    g_rev_pend;     /* 1=正在等待停稳后换向 */
@@ -316,7 +316,7 @@ void Running_Entry(void)
         OLED_ShowString(96, 0, (char *)(g_lang_cn ? "运行" : "Run"), OLED_8X16);  /* 右上：运行 */
         OLED_ShowImageFlipY(48, 16, 32, 32, ArrowUpIcon);  /* 中间：大下箭头 */
     }
-    else /* RUN_MODE_STOP */
+    else /* 停止模式 */
     {
         OLED_ShowImage(0, 0, 16, 16, StopIcon);         /* 左上：暂停三角（左竖右尖） */
         /* 右上角不显示汉字 */

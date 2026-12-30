@@ -111,10 +111,10 @@ const TransItem_t code g_trans_table[] = {
 /* 进入函数表：下标 = 状态枚举值；0 = 无进入动作
  * 必须放 code 区！函数指针数组放 xdata 一样会掉进"不初始化"的坑 */
 StateEntry_t code g_state_entry[] = {
-    Work_Entry,        /* STATE_WORK    = 0 */
-    Running_Entry,     /* STATE_RUNNING = 1 */
-    Setup_Init,        /* STATE_SETUP   = 2 */
-    Learn_Init,        /* STATE_LEARN   = 3 */
+    Work_Entry,        /* 工作态 */
+    Running_Entry,     /* 运行态 */
+    Setup_Init,        /* 设置态 */
+    Learn_Init,        /* 配对态 */
 };
 
 #define TRANS_TABLE_SIZE  (sizeof(g_trans_table) / sizeof(g_trans_table[0]))
